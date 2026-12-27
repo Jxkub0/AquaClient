@@ -154,27 +154,29 @@ final class ProfileStore {
     }
 
     // ---- modules (render thread) ----
-    private static boolean flag(JsonObject o, String key) {
+    static boolean flag(JsonObject o, String key) {
         return o.get(key) instanceof JsonElement e && e.isJsonPrimitive() && e.getAsBoolean();
     }
 
     private static JsonObject modules() {
         JsonObject all = new JsonObject();
-        Modules.get().getAll().stream().filter(m -> m.serialize).sorted().forEach(m -> {
-            JsonObject o = new JsonObject();
-            o.addProperty("active", m.isActive());
-            o.addProperty("key", m.keybind.key.getName());
-            JsonArray modifiers = new JsonArray();
-            ListTag held = m.keybind.toTag().getListOrEmpty("modifiers");
-            for (int i = 0; i < held.size(); i++) modifiers.add(held.getStringOr(i, ""));
-            o.add("modifiers", modifiers);
-            o.addProperty("toggleOnRelease", m.toggleOnBindRelease);
-            all.add(m.name, o);
-        });
+        Modules.get().getAll().stream().filter(m -> m.serialize).sorted().forEach(m -> all.add(m.name, state(m)));
         return all;
     }
 
-    private static void bind(Module m, JsonObject o) {
+    static JsonObject state(Module m) {
+        JsonObject o = new JsonObject();
+        o.addProperty("active", m.isActive());
+        o.addProperty("key", m.keybind.key.getName());
+        JsonArray modifiers = new JsonArray();
+        ListTag held = m.keybind.toTag().getListOrEmpty("modifiers");
+        for (int i = 0; i < held.size(); i++) modifiers.add(held.getStringOr(i, ""));
+        o.add("modifiers", modifiers);
+        o.addProperty("toggleOnRelease", m.toggleOnBindRelease);
+        return o;
+    }
+
+    static void bind(Module m, JsonObject o) {
         if (!(o.get("key") instanceof JsonElement key) || !key.isJsonPrimitive()) return;
         List<Keybind.Modifier> modifiers = new ArrayList<>();
         if (o.get("modifiers") instanceof JsonArray names)

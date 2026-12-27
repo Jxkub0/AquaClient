@@ -14,7 +14,7 @@
 }
 -keep class * implements net.fabricmc.api.ModInitializer
 -keep class * implements net.fabricmc.api.ClientModInitializer
--keep class * extends meteordevelopment.meteorclient.addons.MeteorAddon
+-keep class * extends meteordevelopment.meteorclient.addons.MeteorAddon { <init>(); }
 
 # --- Mixins: classes, targets and injected members must keep their real names ---
 -keep class dev.aqua.mixin.** { *; }
@@ -24,6 +24,16 @@
     @org.spongepowered.asm.mixin.injection.Inject *;
     @org.spongepowered.asm.mixin.injection.Redirect *;
     @org.spongepowered.asm.mixin.Overwrite *;
+    @org.spongepowered.asm.mixin.injection.ModifyArg *;
+}
+
+# --- Visuals: Meteor's event bus finds the handlers by annotation, its enum settings call values() by name ---
+-keepclassmembers,allowobfuscation class dev.aqua.** {
+    @meteordevelopment.orbit.EventHandler <methods>;
+}
+-keepclassmembers enum dev.aqua.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
 }
 
 # --- Config: Gson serializes these fields/enum constants by their Java name ---

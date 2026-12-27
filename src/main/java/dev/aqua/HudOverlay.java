@@ -26,17 +26,41 @@ import net.minecraft.resources.Identifier;
 /** The in-game glass widgets. Coordinates are in the same units as the menus, over the whole window. */
 final class HudOverlay {
     enum Widget {
-        WATERMARK("Watermark"), MODULES("Active Modules"), INFO("Info Pill");
+        WATERMARK("Watermark"), MODULES("Active Modules"), INFO("Info Pill"),
+        KEYSTROKES("Keystrokes", Keystrokes.class), INVENTORY("Inventory", InventoryView.class),
+        TOTEMS("Totem Counter", TotemCounter.class), DIRECTION("Direction", Direction.class), HOTKEYS("Hotkeys", Hotkeys.class);
 
         final String label;
 
-        Widget(String label) { this.label = label; }
+        /** Set for the widgets that are visuals: those are on while their module is. */
+        private final Class<? extends HudVisual> type;
+
+        Widget(String label) { this(label, null); }
+
+        Widget(String label, Class<? extends HudVisual> type) {
+            this.label = label;
+            this.type = type;
+        }
+
+        HudVisual visual() { return type == null ? null : Modules.get().get(type); }
+
+        boolean on() { return type == null ? config().enabled : visual().isActive(); }
+
+        void flip() {
+            if (type == null) config().enabled = !config().enabled;
+            else visual().toggle();
+        }
 
         Config.HudWidget config() {
             return switch (this) {
                 case WATERMARK -> Config.data.hud.watermark;
                 case MODULES -> Config.data.hud.modules;
                 case INFO -> Config.data.hud.info;
+                case KEYSTROKES -> Config.data.hud.keystrokes;
+                case INVENTORY -> Config.data.hud.inventory;
+                case TOTEMS -> Config.data.hud.totems;
+                case DIRECTION -> Config.data.hud.direction;
+                case HOTKEYS -> Config.data.hud.hotkeys;
             };
         }
     }
@@ -71,17 +95,23 @@ final class HudOverlay {
         graphics.pose().pushMatrix();
         graphics.pose().scale(scale, scale);
         for (Widget w : Widget.values())
-            if (w.config().enabled) draw(GLASS, layout(GLASS, w, width / scale, height / scale, false));
+            if (w.on()) draw(GLASS, layout(GLASS, w, width / scale, height / scale, false));
         graphics.pose().popMatrix();
     }
 
     // ---- layout ----
     /** preview: the editor needs something to grab even when no module is active. */
     static Layout layout(Glass p, Widget widget, float screenW, float screenH, boolean preview) {
+        HudVisual visual = widget.visual();
+        if (visual != null) {
+            float k = visual.scale.get().floatValue(), w = visual.width(p, preview) * k, h = visual.height(preview) * k;
+            Config.HudWidget at = widget.config();
+            return new Layout(widget, List.of(), at.x * Math.max(0, screenW - w), at.y * Math.max(0, screenH - h), w, h);
+        }
         List<Piece> pieces = switch (widget) {
             case WATERMARK -> watermark(p);
             case MODULES -> modules(p, (int) ((screenH + GAP) / (ROW + GAP)), preview);
-            case INFO -> info(p);
+            default -> info(p);
         };
         float w = 0, h = PILL;
         if (widget == Widget.MODULES) {
@@ -104,7 +134,7 @@ final class HudOverlay {
 
     private static List<Piece> modules(Glass p, int maxRows, boolean preview) {
         List<Piece> rows = new ArrayList<>();
-        for (Module m : Modules.get().getActive()) rows.add(piece(p, m.title, 13));
+        for (Module m : Modules.get().getActive()) if (!(m instanceof HudVisual)) rows.add(piece(p, m.title, 13));
         if (rows.isEmpty() && preview) rows.add(piece(p, "Active Modules", 13));
         rows.sort(Comparator.comparingDouble(Piece::width).reversed().thenComparing(Piece::text));
         if (rows.size() <= maxRows) return rows;
@@ -129,6 +159,11 @@ final class HudOverlay {
 
     // ---- drawing ----
     static void draw(Glass p, Layout l) {
+        HudVisual visual = l.widget.visual();
+        if (visual != null) {
+            if (l.h > 0) draw(p, l, visual);
+            return;
+        }
         if (l.pieces.isEmpty()) return;
         if (l.widget == Widget.MODULES) {
             drawModules(p, l);
@@ -153,6 +188,17 @@ final class HudOverlay {
         }
     }
 
+    private static void draw(Glass p, Layout l, HudVisual visual) {
+        float k = visual.scale.get().floatValue(), alpha = p.alpha;
+        p.alpha = alpha * visual.opacity.get().floatValue();
+        p.g.pose().pushMatrix();
+        p.g.pose().translate(l.x, l.y);
+        p.g.pose().scale(k, k);
+        visual.draw(p, 0, 0, l.w / k, l.h / k);
+        p.g.pose().popMatrix();
+        p.alpha = alpha;
+    }
+
     /** Rows hug whichever side of the screen the list sits on. */
     private static void drawModules(Glass p, Layout l) {
         float side = l.widget.config().x;
@@ -170,7 +216,7 @@ final class HudOverlay {
         }
     }
 
-    private static void text(Glass p, String s, float x, float cy, float px, int color) {
+    static void text(Glass p, String s, float x, float cy, float px, int color) {
         if (Theme.shadow() != 0) p.text(s, x + 0.7f, cy + 0.7f, px, Theme.shadow());
         p.text(s, x, cy, px, color);
     }

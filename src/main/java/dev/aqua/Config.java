@@ -62,12 +62,20 @@ public final class Config {
         public HudWidget watermark = new HudWidget(0.009f, 0.014f);
         public HudWidget modules = new HudWidget(0.991f, 0.014f);
         public HudWidget info = new HudWidget(0.009f, 0.064f);
+        /** Of these only the place counts: whether they show is up to their module. */
+        public HudWidget keystrokes = new HudWidget(0.009f, 0.45f);
+        public HudWidget inventory = new HudWidget(0.991f, 0.52f);
+        public HudWidget totems = new HudWidget(0.68f, 0.986f);
+        public HudWidget direction = new HudWidget(0.5f, 0.09f);
+        public HudWidget hotkeys = new HudWidget(0.009f, 0.24f);
+
+        private HudWidget[] all() {
+            return new HudWidget[] {watermark, modules, info, keystrokes, inventory, totems, direction, hotkeys};
+        }
 
         void resetPositions() {
-            Hud fresh = new Hud();
-            watermark.place(fresh.watermark.x, fresh.watermark.y);
-            modules.place(fresh.modules.x, fresh.modules.y);
-            info.place(fresh.info.x, fresh.info.y);
+            HudWidget[] now = all(), fresh = new Hud().all();
+            for (int i = 0; i < now.length; i++) now[i].place(fresh[i].x, fresh[i].y);
         }
 
         private void sanitize() {
@@ -75,9 +83,13 @@ public final class Config {
             if (watermark == null) watermark = fresh.watermark;
             if (modules == null) modules = fresh.modules;
             if (info == null) info = fresh.info;
-            watermark.sanitize(fresh.watermark);
-            modules.sanitize(fresh.modules);
-            info.sanitize(fresh.info);
+            if (keystrokes == null) keystrokes = fresh.keystrokes;
+            if (inventory == null) inventory = fresh.inventory;
+            if (totems == null) totems = fresh.totems;
+            if (direction == null) direction = fresh.direction;
+            if (hotkeys == null) hotkeys = fresh.hotkeys;
+            HudWidget[] now = all(), defaults = fresh.all();
+            for (int i = 0; i < now.length; i++) now[i].sanitize(defaults[i]);
         }
     }
 
@@ -97,6 +109,8 @@ public final class Config {
         public Set<String> favorites = new LinkedHashSet<>();
         public Map<String, String> tabOverrides = new HashMap<>();
         public Hud hud = new Hud();
+        /** Our visuals by module name: on or off, key and options. */
+        public JsonObject visuals = new JsonObject();
 
         /** Repairs missing or out-of-range values from a hand-edited file. */
         private void sanitize() {
@@ -108,6 +122,7 @@ public final class Config {
             favorites.removeIf(Objects::isNull);
             tabOverrides.values().removeIf(tab -> tab == null || !Bridge.MOVABLE.contains(tab));
             if (hud == null) hud = new Hud();
+            if (visuals == null) visuals = new JsonObject();
             hud.sanitize();
             if (glassStyle == null) glassStyle = GlassStyle.LIQUID;
             if (themeMode == null) themeMode = ThemeMode.CLEAR;
@@ -176,7 +191,10 @@ public final class Config {
     }
 
     /** The live settings as JSON, for a profile. */
-    static JsonElement snapshot() { return new Gson().toJsonTree(data); }
+    static JsonElement snapshot() {
+        Visuals.capture();
+        return new Gson().toJsonTree(data);
+    }
 
     /** Switches to settings from a profile. Who you are and whether setup ran are not part of a profile. */
     static void adopt(JsonElement json) {
@@ -190,7 +208,11 @@ public final class Config {
         // Nor those from before 1.1.2 in these.
         if (!settings.has("panicKey")) next.panicKey = data.panicKey;
         if (!settings.has("hideHudOnPanic")) next.hideHudOnPanic = data.hideHudOnPanic;
+        // Nor those from before 1.1.3 in the visuals.
+        Visuals.capture();
+        if (!settings.has("visuals")) next.visuals = data.visuals;
         data = next;
+        Visuals.applySettings();
         Panic.sync();
         save();
     }
@@ -200,6 +222,7 @@ public final class Config {
         Thread.ofPlatform().daemon().name("aqua-config").factory());
 
     static void save() {
+        Visuals.capture();
         String json = new GsonBuilder().setPrettyPrinting().create().toJson(data);
         io(() -> write(json));
     }

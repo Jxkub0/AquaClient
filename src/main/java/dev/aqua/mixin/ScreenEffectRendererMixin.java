@@ -1,0 +1,34 @@
+/*
+ * Aqua Client — Proprietary Client Build by Jxkub0
+ * Copyright (c) 2026 Jxkub0. All Rights Reserved.
+ *
+ * Unauthorized copying, modification, distribution, or use of this file,
+ * via any medium, is strictly prohibited without prior written permission.
+ */
+package dev.aqua.mixin;
+
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.aqua.LowFire;
+import net.minecraft.client.renderer.ScreenEffectRenderer;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import org.joml.Matrix4f;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** The Low Fire visual. */
+@Mixin(ScreenEffectRenderer.class)
+public abstract class ScreenEffectRendererMixin {
+    /** The matrix is the caller's scratch copy, set anew for each of the two flames. */
+    @Inject(method = "buildFireQuad", at = @At("HEAD"))
+    private static void aqua$lowerFire(TextureAtlasSprite sprite, VertexConsumer out, Matrix4f pose, CallbackInfo ci) {
+        float drop = LowFire.drop();
+        if (drop > 0) pose.translate(0, -drop, 0);
+    }
+
+    @ModifyArg(method = "buildFireQuad", index = 8, at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/renderer/ScreenEffectRenderer;buildSpriteQuad(Lcom/mojang/blaze3d/vertex/VertexConsumer;Lorg/joml/Matrix4f;Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;FFFFFI)V"))
+    private static int aqua$tintFire(int color) { return LowFire.tint(color); }
+}

@@ -69,7 +69,7 @@ final class ProfilePanel {
         String banner = ProfileStore.notice;
         if (overwrite) banner = "\"" + confirming.substring(5) + "\" already exists. Click again to replace it.";
         else if (!confirming.isEmpty()) banner = "This cannot be undone. Click Confirm to delete \"" + confirming.substring(7) + "\".";
-        if (banner.isEmpty()) banner = "Saves module toggles, keybinds, favorites, tab overrides, and UI and HUD settings";
+        if (banner.isEmpty()) banner = "Saves module toggles, keybinds, visuals, favorites, tab overrides, and UI and HUD settings";
         s.fitted(banner, 644, 358, 14, Theme.dim(), 980);
 
         List<ProfileStore.Profile> all = ProfileStore.profiles;

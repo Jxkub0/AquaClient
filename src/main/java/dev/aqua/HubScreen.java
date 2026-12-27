@@ -42,7 +42,7 @@ final class HubScreen extends GlassScreen {
     private record Popup(float x, float y, float w, List<String> options, Consumer<String> pick) {}
     private record Row(float height, Consumer<Float> draw) {}
 
-    private String tab = "Combat", addon = "All";
+    private String tab = "Combat", addon = "All", group = "All";
     private Module selected;
     private Popup popup;
     private Keybind binding;
@@ -165,8 +165,8 @@ final class HubScreen extends GlassScreen {
     }
 
     private void tabs() {
-        float[] x = {142, 278, 406, 554, 676, 789, 903, 1029};
-        float[] w = {124, 116, 135, 109, 100, 101, 113, 117};
+        float[] x = {142, 263, 375, 503, 609, 719, 818, 918, 1027};
+        float[] w = {113, 104, 120, 98, 102, 91, 92, 101, 119};
         float h = 37 * sizeFactor(), y = 212 - h / 2;
         for (int i = 0; i < Bridge.TABS.length; i++) {
             boolean on = Bridge.TABS[i].equals(tab);
@@ -180,8 +180,8 @@ final class HubScreen extends GlassScreen {
         box(pillX, y, pillW, h, h / 2, Theme.active(), Theme.specular());
         for (int i = 0; i < Bridge.TABS.length; i++) {
             String t = Bridge.TABS[i];
-            float px = Math.min(16, 16 * (w[i] - 36) / textWidth(t, 16));
-            float start = x[i] + (w[i] - textWidth(t, px) - 21) / 2;
+            float px = Math.min(16, 16 * (w[i] - 34) / textWidth(t, 16));
+            float start = x[i] + (w[i] - textWidth(t, px) - 20) / 2;
             icon(t, start, 212, Theme.text());
             text(t, start + 21, 212, px, Theme.text());
             click(x[i], y, w[i], h, () -> {
@@ -200,9 +200,11 @@ final class HubScreen extends GlassScreen {
         String q = search.getValue();
         line(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text(), 371);
         click(142, 267, 395, 37, () -> { editing = null; setFocused(search); });
-        dropdown(552, 267, 190, "Addon: " + addon, Bridge.addons(), v -> { addon = v; page = 0; });
+        boolean visuals = tab.equals(Visuals.TAB);
+        if (visuals) dropdown(552, 267, 190, group.equals("All") ? "Group: All" : group, Visuals.groups(), v -> { group = v; page = 0; });
+        else dropdown(552, 267, 190, "Addon: " + addon, Bridge.addons(), v -> { addon = v; page = 0; });
 
-        List<Module> shown = Bridge.find(tab, addon, q);
+        List<Module> shown = visuals ? Visuals.find(group, q) : Bridge.find(tab, addon, q);
         float f = sizeFactor(), pitch = 59 * f;
         int perPage = (int) ((317 + 14 * f) / pitch) * 3;
         // AquaSec is no Meteor module, so its card takes the first place by itself.
@@ -242,7 +244,11 @@ final class HubScreen extends GlassScreen {
         boolean fav = Config.data.favorites.contains(m.name);
         if (fav) icon("Favorites", x + 14, mid, Theme.text());
         float left = fav ? 40 : 14;
-        line(m.title, x + left, mid, 16, Theme.text(), 178 - 37 * f - left - 6);
+        float room = 178 - 37 * f - left - 6;
+        if (tab.equals(Visuals.TAB)) {
+            line(m.title, x + left, mid - 8 * f, 16, Theme.text(), room);
+            line(Visuals.caption(m), x + left, mid + 10 * f, 12, Theme.dim(), room);
+        } else line(m.title, x + left, mid, 16, Theme.text(), room);
         toggle(m.name, x + 178 - 37 * f, mid - 10 * f, on);
         click(x, y, 190, h, () -> { if (!Conflicts.deny(m)) m.toggle(); }, () -> select(m));
     }

@@ -51,8 +51,7 @@ final class HudEditorScreen extends GlassScreen {
 
     private void widget(HudOverlay.Widget widget, float w, float h) {
         HudOverlay.Layout l = HudOverlay.layout(glass, widget, w, h, true);
-        Config.HudWidget at = widget.config();
-        if (at.enabled) HudOverlay.draw(glass, l);
+        if (widget.on()) HudOverlay.draw(glass, l);
         else {
             g.nextStratum();
             box(l.x(), l.y(), l.w(), l.h(), 10, Theme.alpha(Theme.pill(), 0.35f), Theme.alpha(Theme.edge(), 0.6f));
@@ -62,7 +61,7 @@ final class HudEditorScreen extends GlassScreen {
         float left = l.x() + viewX(), top = l.y() + viewY();
         if (held == widget || held == null && hovered(left, top, l.w(), l.h()))
             box(l.x() - 4, l.y() - 4, l.w() + 8, l.h() + 8, 12, Theme.alpha(Theme.WHITE, 0.05f), Theme.specular());
-        drag(left, top, l.w(), l.h(), (x, y) -> move(widget, x, y), () -> at.enabled = !at.enabled);
+        drag(left, top, l.w(), l.h(), (x, y) -> move(widget, x, y), widget::flip);
     }
 
     private void move(HudOverlay.Widget widget, float mouseX, float mouseY) {
@@ -115,19 +114,18 @@ final class HudEditorScreen extends GlassScreen {
         orb(420, 390, 110, Theme.orbA());
         orb(868, 420, 110, Theme.orbB());
         header(268, 44, Config.user());
-        box(364, 330, 560, 140, 18, Theme.popup(), Theme.edge());
-        click(364, 330, 560, 140, () -> {});
-        fitted("Drag to move • Right-click a widget to show or hide it", 644, 351, 14, Theme.dim(), 530);
+        box(364, 324, 560, 226, 18, Theme.popup(), Theme.edge());
+        click(364, 324, 560, 226, () -> {});
+        fitted("Drag to move • Right-click a widget to show or hide it", 644, 346, 14, Theme.dim(), 530);
         HudOverlay.Widget[] widgets = HudOverlay.Widget.values();
         for (int i = 0; i < widgets.length; i++) {
-            Config.HudWidget at = widgets[i].config();
-            button(382 + i * 177, 372, 170, 34, widgets[i].label + (at.enabled ? ": On" : ": Off"), at.enabled,
-                () -> at.enabled = !at.enabled);
+            HudOverlay.Widget widget = widgets[i];
+            button(382 + i % 3 * 177, 368 + i / 3 * 42, 170, 34, widget.label + (widget.on() ? ": On" : ": Off"), widget.on(), widget::flip);
         }
         Config.Hud hud = Config.data.hud;
-        button(382, 420, 170, 34, "Snapping: " + (hud.snap ? "On" : "Off"), hud.snap, () -> hud.snap = !hud.snap);
-        button(559, 420, 170, 34, "Reset Positions", false, hud::resetPositions);
-        button(736, 420, 170, 34, "Done", false, this::onClose);
+        button(382, 502, 170, 34, "Snapping: " + (hud.snap ? "On" : "Off"), hud.snap, () -> hud.snap = !hud.snap);
+        button(559, 502, 170, 34, "Reset Positions", false, hud::resetPositions);
+        button(736, 502, 170, 34, "Done", false, this::onClose);
     }
 
     @Override

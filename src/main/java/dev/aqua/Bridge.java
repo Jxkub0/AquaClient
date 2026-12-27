@@ -20,14 +20,15 @@ import meteordevelopment.meteorclient.systems.modules.Modules;
 
 /** Maps Meteor's modules and addons onto the Aqua tabs. */
 final class Bridge {
-    static final String[] TABS = {"Favorites", "Combat", "Movement", "Render", "World", "Player", "Addons", "Settings"};
-    static final List<String> MOVABLE = List.of("Default", "Combat", "Movement", "Render", "World", "Player", "Addons");
+    static final String[] TABS = {"Favorites", "Combat", "Movement", "Render", "Visuals", "World", "Player", "Addons", "Settings"};
+    static final List<String> MOVABLE = List.of("Default", "Combat", "Movement", "Render", "Visuals", "World", "Player", "Addons");
 
     private Bridge() {}
 
     static String tabOf(Module m) {
         String moved = Config.data.tabOverrides.get(m.name);
         if (moved != null && MOVABLE.contains(moved) && !moved.equals("Default")) return moved;
+        if (m instanceof Visual) return Visuals.TAB;
         if (m.addon != null && m.addon != MeteorClient.ADDON) return "Addons";
         if (m.category == Categories.Combat) return "Combat";
         if (m.category == Categories.Movement) return "Movement";
@@ -45,7 +46,7 @@ final class Bridge {
         List<String> names = new ArrayList<>();
         names.add("All");
         for (MeteorAddon addon : AddonManager.ADDONS)
-            if (addon.name != null) names.add(addon.name);
+            if (addon.name != null && !(addon instanceof VisualsAddon)) names.add(addon.name);
         return names;
     }
 
