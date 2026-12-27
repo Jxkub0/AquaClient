@@ -24,6 +24,7 @@ public class AquaClient implements ClientModInitializer {
         // First launch: show the wizard once over the title screen.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             Toasts.tick();
+            Conflicts.tick();
             if (!prompted && !Config.data.setupCompleted && mc.gui.screen() instanceof TitleScreen) {
                 prompted = true;
                 mc.gui.setScreen(new SetupScreen());

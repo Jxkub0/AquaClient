@@ -14,15 +14,20 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import meteordevelopment.meteorclient.utils.player.ChatUtils;
+import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
  * While a "blocker" module is active, the modules it locks cannot be toggled from a menu or a keybind, nor
- * switched on by the .toggle and .swarm commands or by a profile, ours or Meteor's.
+ * switched on by the .toggle and .swarm commands or by a profile, ours or Meteor's. Switching a blocker on
+ * switches off whatever it locks, and a restored session is cleaned up the same way.
  */
 public final class Conflicts {
     private static final Map<String, Set<String>> LOCKS = new LinkedHashMap<>();
@@ -31,7 +36,10 @@ public final class Conflicts {
         register("kill-aura", "offhand", "aura");
     }
 
-    private static boolean profileLoading;
+    private record Note(String key, String text) {}
+
+    /** Any thread may add, as a swarm worker switches modules on its own one. */
+    private static final Queue<Note> NOTES = new ConcurrentLinkedQueue<>();
 
     private Conflicts() {}
 
@@ -100,22 +108,11 @@ public final class Conflicts {
         return refused;
     }
 
-    /** Runs the module part of a Meteor profile load with the locks applied to it. */
-    public static void loadProfile(Runnable load) {
-        profileLoading = true;
-        try {
-            load.run();
-        } finally {
-            profileLoading = false;
-        }
-    }
-
     /**
-     * Marks the locked modules in saved module data as off before Meteor reads it. Meteor switches everything off
-     * first, so only the modules in the data matter. Restoring the last session is not a profile and stays as is.
+     * Marks the locked modules in saved module data as off before Meteor reads it, be it the last session at launch
+     * or one of its own profiles. Meteor switches everything off first, so only the modules in the data matter.
      */
-    public static void lockProfile(CompoundTag data) {
-        if (!profileLoading) return;
+    public static void lockSaved(CompoundTag data) {
         Map<Module, CompoundTag> wanted = new LinkedHashMap<>();
         for (Tag entry : data.getListOrEmpty("modules")) {
             if (!(entry instanceof CompoundTag saved) || !saved.getBooleanOr("active", false)) continue;
@@ -127,12 +124,37 @@ public final class Conflicts {
         tellSkipped(refused);
     }
 
-    static void tellSkipped(Map<Module, Module> refused) {
-        if (refused.isEmpty()) return;
-        Map.Entry<Module, Module> first = refused.entrySet().iterator().next();
-        Toasts.push("lock/skipped", refused.size() == 1
-            ? first.getKey().title + " left off • Locked by " + first.getValue().title
-            : refused.size() + " locked modules left off", Toasts.Kind.BAD);
+    /** Called whenever a module has been switched on, by whatever means: switches off the ones it locks. */
+    public static void makeWay(Module blocker) {
+        Map<Module, Module> off = new LinkedHashMap<>();
+        for (String name : LOCKS.getOrDefault(blocker.name, Set.of())) {
+            Module locked = Modules.get().get(name);
+            if (locked == null || locked == blocker || !locked.isActive()) continue;
+            Toasts.expectOff(locked);
+            locked.disable();
+            off.put(locked, blocker);
+        }
+        tell("disabled", off);
+    }
+
+    static void tellSkipped(Map<Module, Module> refused) { tell("left off", refused); }
+
+    /** Sums up which modules went off, each with the module that locks it. */
+    private static void tell(String what, Map<Module, Module> off) {
+        if (off.isEmpty()) return;
+        Map.Entry<Module, Module> first = off.entrySet().iterator().next();
+        String who = off.size() == 1 ? first.getKey().title : off.size() + " modules";
+        String by = new HashSet<>(off.values()).size() == 1 ? " • Locked by " + first.getValue().title : "";
+        NOTES.add(new Note("lock/" + what, who + " " + what + by));
+    }
+
+    /** Delivers the summaries. At launch they wait here until our settings are loaded and, for chat, a world is. */
+    static void tick() {
+        if (!Config.data.notifications && Minecraft.getInstance().level == null) return;
+        for (Note note; (note = NOTES.poll()) != null; ) {
+            if (Config.data.notifications) Toasts.push(note.key, note.text, Toasts.Kind.BAD);
+            else ChatUtils.warning("%s", note.text);
+        }
     }
 
     /** The active module blocking this one, or null. */

@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
@@ -53,7 +54,13 @@ final class Toasts {
     /** Modules that were on at the previous tick, or null to take a new baseline without telling. */
     private static Set<Module> active;
 
+    /** Modules whose going off is told elsewhere. */
+    private static final Set<Module> EXPECTED_OFF = ConcurrentHashMap.newKeySet();
+
     private Toasts() {}
+
+    /** Call before switching a module off to leave out its usual OFF toast. */
+    static void expectOff(Module module) { EXPECTED_OFF.add(module); }
 
     /** A toast with the key of one still on screen takes its place instead of stacking. */
     static void push(String key, String text, Kind kind) {
@@ -75,8 +82,12 @@ final class Toasts {
         active = now;
         if (before == null || before.equals(now)) return;
         List<Module> changed = new ArrayList<>();
-        for (Module m : now) if (!before.contains(m)) changed.add(m);
-        for (Module m : before) if (!now.contains(m)) changed.add(m);
+        for (Module m : now) {
+            if (before.contains(m)) continue;
+            EXPECTED_OFF.remove(m);
+            changed.add(m);
+        }
+        for (Module m : before) if (!now.contains(m) && !EXPECTED_OFF.remove(m)) changed.add(m);
         if (changed.size() > BURST) {
             push("modules", changed.size() + " modules toggled", Kind.INFO);
             return;
