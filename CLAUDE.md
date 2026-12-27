@@ -1,0 +1,13 @@
+# Aqua Client Rules
+- **Project:** Custom Fabric client for Minecraft 26.3 built on top of Meteor Client (JDK 25, GitHub Actions `.jar` build).
+- **Repo:** `git@github.com:Jxkub0/AquaClient.git` (branch `main`).
+- **Design System (Strict):** Clear frosted "Liquid Glass" UI with 1px specular white inner borders, Inter font, subtle cyan/violet ambient glow orbs behind glass, and NO solid colored button fills (all buttons, pills, sliders, and dropdowns remain clear frosted glass).
+- **Top Branding:** Centered header reading `Aqua Client` with `[username] • Minecraft 26.3` directly underneath.
+- **Config:** `config/aqua_client_config.json` (stores `setupCompleted`, glass style, theme mode, accent glow, button size, corner rounding, blur depth, font size, animation speed, favorites, custom tab overrides, and HUD layout).
+- **Autonomous Workflow:**
+  1. Inspect the repository directly and edit files in place.
+  2. Bump the patch version (`v1.0.x` -> `v1.0.x+1`, rolling `v1.0.9` -> `v1.1.0`) in `gradle.properties` and `fabric.mod.json`.
+  3. Verify compilation/imports, Mixin targets, and ProGuard rules for JDK 25 and fix any errors before committing.
+  4. Do NOT create or return `.zip` files.
+  5. Run `git add -A && git commit -m "Aqua Client v1.0.x: <summary>" && git push origin main` so GitHub Actions builds the `.jar` automatically.
+  6. Reply with only a short summary of changes, the commit hash, and confirmation of the push.
