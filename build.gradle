@@ -22,13 +22,8 @@ def ownerManifest = {
     )
 }
 
-// Dev-named (intermediary) jar; not for distribution. remapJar below is the real output.
+// Minecraft 26.1+ is not obfuscated, so this Loom plugin has no remapJar: the plain jar is the real output.
 jar {
-    archiveFileName = "AquaClient v${version}-dev.jar"
-    manifest ownerManifest
-}
-
-remapJar {
     archiveFileName = "AquaClient v${version}.jar"
     manifest ownerManifest
 }
@@ -44,17 +39,44 @@ dependencies {
 }
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
 
+// ProGuard reads the JDK from jmods. Some JDK 24+ builds (Temurin among them) ship without that folder,
+// so the same classes are then copied out of the running JDK.
+def jdkMods = file("${System.getProperty('java.home')}/jmods")
+def jdkJar = layout.buildDirectory.file("tmp/jdk-${System.getProperty('java.version')}.jar").get().asFile
+tasks.register('jdkClasses') {
+    outputs.file jdkJar
+    onlyIf { !jdkMods.directory }
+    doLast {
+        jdkJar.parentFile.mkdirs()
+        def modules = java.nio.file.FileSystems.getFileSystem(URI.create('jrt:/')).getPath('/modules')
+        def seen = new HashSet<String>()
+        new java.util.zip.ZipOutputStream(jdkJar.newOutputStream()).withCloseable { zip ->
+            java.nio.file.Files.walk(modules).withCloseable { paths ->
+                paths.filter { it.nameCount > 2 && it.toString().endsWith('.class') }.forEach { path ->
+                    def name = path.subpath(2, path.nameCount).toString()
+                    if (name != 'module-info.class' && seen.add(name)) {
+                        zip.putNextEntry(new java.util.zip.ZipEntry(name))
+                        java.nio.file.Files.copy(path, zip)
+                        zip.closeEntry()
+                    }
+                }
+            }
+        }
+    }
+}
+
 // Obfuscated production build: renames Aqua's own UI/config/addon-browser classes,
 // keeps every name Fabric, Mixin or Gson needs (see aqua-proguard.pro).
 tasks.register('obfuscateJar', ProGuardTask) {
-    dependsOn tasks.named('remapJar')
+    dependsOn tasks.named('jar'), tasks.named('jdkClasses')
 
-    injars tasks.named('remapJar').get().archiveFile
+    injars tasks.named('jar').get().archiveFile
     outjars layout.buildDirectory.file("libs/AquaClient v${version} (production).jar")
 
     // Everything Aqua compiles against but doesn't bundle: Minecraft, Fabric, Meteor, Mixin, Gson, JOML.
     libraryjars sourceSets.main.compileClasspath
-    libraryjars "${System.getProperty('java.home')}/jmods", filter: '!module-info.class'
+    if (jdkMods.directory) libraryjars jdkMods, filter: '!module-info.class'
+    else libraryjars jdkJar
 
     configuration file('aqua-proguard.pro')
 }

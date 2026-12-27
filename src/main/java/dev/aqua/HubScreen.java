@@ -47,8 +47,17 @@ final class HubScreen extends GlassScreen {
     private float drawer;
     private int page, pages = 1, scroll, maxScroll, popupScroll;
     private boolean ready;
-    private EditBox search, input, addonSearch;
+    private EditBox search, input, addonSearch, profileName;
+    private boolean showProfiles;
     private final AddonBrowser browser = new AddonBrowser();
+    private final ProfilePanel profiles = new ProfilePanel();
+
+    /** Where the HUD editor returns to. */
+    static HubScreen settings() {
+        HubScreen hub = new HubScreen();
+        hub.tab = "Settings";
+        return hub;
+    }
 
     @Override
     protected void init() {
@@ -63,6 +72,11 @@ final class HubScreen extends GlassScreen {
         addonSearch.setMaxLength(64);
         addonSearch.setValue(aq);
         addWidget(addonSearch);
+        String pn = profileName == null ? "" : profileName.getValue();
+        profileName = new EditBox(font, 0, 0, 1, 1, Component.literal("Profile name"));
+        profileName.setMaxLength(ProfileStore.MAX_NAME);
+        profileName.setValue(pn);
+        addWidget(profileName);
         input = new EditBox(font, 0, 0, 1, 1, Component.literal("Setting value"));
         input.setMaxLength(256);
         input.setResponder(s -> { if (editing != null) editing.set(s); });
@@ -353,10 +367,17 @@ final class HubScreen extends GlassScreen {
     }
 
     private void settingsTab() {
-        line("MeteorAddons Browser • Profile: " + Config.data.name, 142, 272, 17, Theme.text(), 700);
+        segments(142, 272 - 13.5f * sizeFactor(), 300, showProfiles ? 1 : 0, i -> {
+            showProfiles = i == 1;
+            setFocused(null);
+        }, "MeteorAddons", "Config Profiles");
+        line("User: " + Config.data.name, 460, 272, 16, Theme.dim(), 270);
+        button(756, 256, 156, 32, "Edit HUD", false, () -> minecraft.gui.setScreen(new HudEditorScreen()));
         button(926, 256, 220, 32, "Re-run Setup Wizard", false, () -> minecraft.gui.setScreen(new SetupScreen()));
-        browser.draw(this, addonSearch, getFocused() == addonSearch);
-        click(142, 300, 600, 36, () -> setFocused(addonSearch));
+        EditBox field = showProfiles ? profileName : addonSearch;
+        if (showProfiles) profiles.draw(this, profileName, getFocused() == profileName);
+        else browser.draw(this, addonSearch, getFocused() == addonSearch);
+        click(142, 300, 600, 36, () -> setFocused(field));
     }
 
     private static String pretty(Enum<?> value) {
@@ -368,7 +389,9 @@ final class HubScreen extends GlassScreen {
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         int step = vertical > 0 ? -1 : vertical < 0 ? 1 : 0;
         if (popup != null) popupScroll += step;
-        else if (tab.equals("Settings")) browser.scroll(step);
+        else if (tab.equals("Settings")) {
+            if (showProfiles) profiles.scroll(step); else browser.scroll(step);
+        }
         else if (mx > 763 && selected != null) scroll = Math.clamp(scroll + step, 0, maxScroll);
         else page = Math.clamp(page + step, 0, pages - 1);
         return true;
@@ -387,6 +410,11 @@ final class HubScreen extends GlassScreen {
             editing = null;
             setFocused(null);
             return true;
+        }
+        if (getFocused() == profileName) {
+            // Right Shift types capitals here, so it must not close the menu.
+            if (e.key() == InputConstants.KEY_RETURN) { profiles.save(profileName); return true; }
+            return super.keyPressed(e);
         }
         // Meteor opens us on key press and the same event then reaches this screen: wait for a frame.
         if (ready && editing == null && KeyBinds.OPEN_GUI.matches(e)) { onClose(); return true; }

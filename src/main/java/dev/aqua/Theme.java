@@ -30,6 +30,17 @@ final class Theme {
     static int active() { return pick(0x80FFFFFF, 0x507A8A9C, 0x40FFFFFF); }
     static int popup() { return pick(0xC8F4F8FC, 0xC8141C26, 0xB8323C48); }
 
+    /**
+     * Glass for the in-game HUD. Vanilla can only blur the whole screen, not the world behind one pill,
+     * so there the blur depth sets how milky the glass is (flat style: no frost, like the menus).
+     */
+    static int frost() {
+        int glass = panel();
+        if (!liquid()) return glass;
+        int a = Math.min(0xD0, Math.round((glass >>> 24) * (0.6f + 0.08f * Config.data.blurDepth)));
+        return (a << 24) | (glass & 0xFFFFFF);
+    }
+
     static int accent(Config.Accent a) {
         return switch (a) {
             case CYAN -> 0xFF5FE3F5;
@@ -38,6 +49,9 @@ final class Theme {
             case ICE_WHITE -> 0xFFE8F6FF;
         };
     }
+    /** Drop shadow that keeps white text readable over a bright world. */
+    static int shadow() { return light() ? 0 : 0x70000000; }
+
     static int accent() { return accent(Config.data.accent); }
     static int orbA() { return Config.data.accent == Config.Accent.AQUA_MIX ? accent(Config.Accent.CYAN) : accent(); }
     static int orbB() { return Config.data.accent == Config.Accent.AQUA_MIX ? accent(Config.Accent.VIOLET) : accent(); }

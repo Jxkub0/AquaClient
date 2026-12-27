@@ -18,6 +18,7 @@ public class AquaClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        HudOverlay.register();
         // First launch: show the wizard once over the title screen.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (!prompted && !Config.data.setupCompleted && mc.gui.screen() instanceof TitleScreen) {

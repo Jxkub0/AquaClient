@@ -17,21 +17,16 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FontDescription;
-import net.minecraft.network.chat.Style;
-import net.minecraft.resources.Identifier;
 
 /** Draws on a 1288x724 virtual canvas (half the mockup size) scaled to any window. */
 abstract class GlassScreen extends Screen {
-    private static final Style FONT = Style.EMPTY.withFont(
-        new FontDescription.Resource(Identifier.fromNamespaceAndPath("aquaclient", "ui")));
-
-    interface Drag { void to(float x); }
+    interface Drag { void to(float x, float y); }
     private record Hit(float x, float y, float w, float h, Runnable left, Runnable right, Drag drag) {}
 
     private final List<Hit> hits = new ArrayList<>();
     private Drag dragging;
     private float scale, ox, oy;
+    protected final Glass glass = new Glass();
     protected GuiGraphicsExtractor g;
     protected float mx, my;
     private long last = System.currentTimeMillis();
@@ -46,6 +41,7 @@ abstract class GlassScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         g = graphics;
+        glass.g = graphics;
         scale = Math.min(width / 1288f, height / 724f);
         ox = (width - 1288 * scale) / 2;
         oy = (height - 724 * scale) / 2;
@@ -85,6 +81,12 @@ abstract class GlassScreen extends Screen {
         if (Theme.liquid() || minecraft.level == null) super.extractBackground(graphics, mouseX, mouseY, delta);
     }
 
+    /** The whole window in canvas units; on wide or tall windows it extends past the canvas. */
+    protected float viewX() { return -ox / scale; }
+    protected float viewY() { return -oy / scale; }
+    protected float viewWidth() { return width / scale; }
+    protected float viewHeight() { return height / scale; }
+
     /** Eases current towards target at the configured animation speed. */
     protected float approach(float current, float target) {
         return current + (target - current) * Math.min(1, frameMs * Config.data.animationSpeed / 80f);
@@ -103,7 +105,8 @@ abstract class GlassScreen extends Screen {
     // ---- input ----
     protected void click(float x, float y, float w, float h, Runnable left) { hits.add(new Hit(x, y, w, h, left, null, null)); }
     protected void click(float x, float y, float w, float h, Runnable left, Runnable right) { hits.add(new Hit(x, y, w, h, left, right, null)); }
-    protected void drag(float x, float y, float w, float h, Drag d) { hits.add(new Hit(x, y, w, h, null, null, d)); }
+    protected void drag(float x, float y, float w, float h, Drag d) { drag(x, y, w, h, d, null); }
+    protected void drag(float x, float y, float w, float h, Drag d, Runnable right) { hits.add(new Hit(x, y, w, h, null, right, d)); }
     /** Makes everything drawn so far unclickable (used under popups). */
     protected void blockBelow() { hits.clear(); }
 
@@ -113,7 +116,7 @@ abstract class GlassScreen extends Screen {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (x < h.x || y < h.y || x >= h.x + h.w || y >= h.y + h.h) continue;
-            if (h.drag != null && e.button() == 0) { dragging = h.drag; dragging.to(x); }
+            if (h.drag != null && e.button() == 0) { dragging = h.drag; dragging.to(x, y); }
             else {
                 Runnable r = e.button() == 0 ? h.left : h.right;
                 if (r != null) r.run();
@@ -126,7 +129,7 @@ abstract class GlassScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
         if (dragging == null) return super.mouseDragged(e, dx, dy);
-        dragging.to((float) (e.x() - ox) / scale);
+        dragging.to((float) (e.x() - ox) / scale, (float) (e.y() - oy) / scale);
         return true;
     }
 
@@ -136,67 +139,15 @@ abstract class GlassScreen extends Screen {
         return super.mouseReleased(e);
     }
 
-    // ---- drawing ----
-    private void span(int x1, int y, int x2, int color) { if (x2 > x1) g.fill(x1, y, x2, y + 1, color); }
-
-    /** Rounded rect with anti-aliased corners and optional 1px border (specular on top). */
-    protected void box(float x, float y, float w, float h, float r, int fill, int edge) {
-        g.pose().pushMatrix();
-        g.pose().scale(0.5f, 0.5f);
-        int left = Math.round(x * 2), top = Math.round(y * 2), wide = Math.round(w * 2), high = Math.round(h * 2);
-        if (wide <= 0 || high <= 0) { g.pose().popMatrix(); return; }
-        int radius = Math.min(Math.round(r * 2 * Config.data.cornerRounding / 12), Math.min(wide, high) / 2);
-        int straight = Math.max(radius, 2);
-        for (int row = 0; row < high; row++) {
-            if (row == straight && high - straight > row) {
-                int y1 = top + row, y2 = top + high - straight;
-                if (edge == 0) g.fill(left, y1, left + wide, y2, fill);
-                else {
-                    g.fill(left, y1, left + 2, y2, edge);
-                    g.fill(left + 2, y1, left + wide - 2, y2, fill);
-                    g.fill(left + wide - 2, y1, left + wide, y2, edge);
-                }
-                row = high - straight - 1;
-                continue;
-            }
-            float d = row < radius ? radius - row - 0.5f : row >= high - radius ? row - (high - radius) + 0.5f : 0;
-            float in = d > 0 ? radius - (float) Math.sqrt(radius * radius - d * d) : 0;
-            int i = (int) Math.ceil(in), l = left + i, rt = left + wide - i, yy = top + row;
-            boolean cap = row < 2 || row >= high - 2;
-            int ec = edge == 0 ? fill : row < 2 && Theme.liquid() ? Theme.specular() : edge;
-            if (i > in) {
-                int aa = Theme.alpha(ec, i - in);
-                span(l - 1, yy, l, aa);
-                span(rt, yy, rt + 1, aa);
-            }
-            if (cap) span(l, yy, rt, ec);
-            else if (edge != 0) {
-                int t = d > 0 ? 3 : 2;
-                span(l, yy, l + t, edge);
-                span(l + t, yy, rt - t, fill);
-                span(rt - t, yy, rt, edge);
-            } else span(l, yy, rt, fill);
-        }
-        g.pose().popMatrix();
-    }
-
-    protected void glow(float x, float y, float w, float h, float r, int color) {
-        if (!Theme.liquid()) return;
-        for (int i = 1; i <= 5; i++) box(x - i * 2, y - i * 2, w + i * 4, h + i * 4, r + i, Theme.alpha(color, 0.035f), 0);
-    }
-
-    /** Soft ambient light: stacked translucent circles. */
-    protected void orb(float cx, float cy, float radius, int color) {
-        if (!Theme.liquid()) return;
-        for (int layer = 1; layer <= 8; layer++) {
-            float r = radius * layer / 8;
-            for (float dy = -r; dy < r; dy += 4) {
-                float mid = dy + 2, half = (float) Math.sqrt(Math.max(0, r * r - mid * mid));
-                g.fill(Math.round(cx - half), Math.round(cy + dy), Math.round(cx + half),
-                    Math.round(cy + dy + 4), Theme.alpha(color, 0.035f));
-            }
-        }
-    }
+    // ---- drawing (shared with the HUD, see Glass) ----
+    protected void box(float x, float y, float w, float h, float r, int fill, int edge) { glass.box(x, y, w, h, r, fill, edge); }
+    protected void glow(float x, float y, float w, float h, float r, int color) { glass.glow(x, y, w, h, r, color, 5); }
+    protected void orb(float cx, float cy, float radius, int color) { glass.orb(cx, cy, radius, color); }
+    protected float textWidth(String s, float px) { return glass.textWidth(s, px); }
+    protected void text(String s, float x, float cy, float px, int color) { glass.text(s, x, cy, px, color); }
+    protected void centered(String s, float cx, float cy, float px, int color) { glass.centered(s, cx, cy, px, color); }
+    protected void line(String s, float x, float cy, float px, int color, float max) { glass.line(s, x, cy, px, color, max); }
+    protected void fitted(String s, float cx, float cy, float px, int color, float max) { glass.fitted(s, cx, cy, px, color, max); }
 
     // ---- widgets ----
     protected boolean hovered(float x, float y, float w, float h) {
@@ -236,42 +187,7 @@ abstract class GlassScreen extends Screen {
         box(x, cy - 3, w * value, 6, 3, Theme.alpha(Theme.accent(), 0.5f), 0);
         float f = sizeFactor();
         box(x + w * value - 8 * f, cy - 8 * f, 16 * f, 16 * f, 8, Theme.alpha(Theme.WHITE, 0.85f), Theme.edge());
-        drag(x - 8, cy - 10, w + 16, 20, px -> set.accept(Math.clamp((px - x) / w, 0f, 1f)));
-    }
-
-    private Component ui(String s) { return Component.literal(s).withStyle(FONT); }
-
-    protected float textWidth(String s, float px) { return font.width(ui(s)) * px * Config.data.fontSize / 176f; }
-
-    /** px = font size; cy = vertical centre. */
-    protected void text(String s, float x, float cy, float px, int color) {
-        float k = px * Config.data.fontSize / 176f;
-        g.pose().pushMatrix();
-        g.pose().translate(x, cy - 4.5f * k);
-        g.pose().scale(k, k);
-        g.text(font, ui(s), 0, 0, color, false);
-        g.pose().popMatrix();
-    }
-
-    protected void centered(String s, float cx, float cy, float px, int color) {
-        text(s, cx - textWidth(s, px) / 2, cy, px, color);
-    }
-
-    /** Left-aligned text, shrunk to fit max, cut with an ellipsis if still too long. */
-    protected void line(String s, float x, float cy, float px, int color, float max) {
-        float width = textWidth(s, px), size = width > max ? Math.max(px * 0.8f, px * max / width) : px;
-        if (textWidth(s, size) > max) {
-            int end = s.length();
-            while (end > 0 && textWidth(s.substring(0, end) + "…", size) > max) end--;
-            s = s.substring(0, end) + "…";
-        }
-        text(s, x, cy, size, color);
-    }
-
-    /** Centred text, shrunk if wider than max. */
-    protected void fitted(String s, float cx, float cy, float px, int color, float max) {
-        float width = textWidth(s, px);
-        centered(s, cx, cy, width > max ? px * max / width : px, color);
+        drag(x - 8, cy - 10, w + 16, 20, (px, py) -> set.accept(Math.clamp((px - x) / w, 0f, 1f)));
     }
 
     /** Branding sits on the world, so it stays white in every theme. */
