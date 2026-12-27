@@ -1,3 +1,1 @@
-{"schemaVersion":1,"id":"aquaclient","version":"1.0.4","name":"AquaClient","environment":"client",
-"entrypoints":{"client":["dev.aqua.AquaClient"]},"mixins":["aquaclient.mixins.json"],
-"depends":{"fabricloader":">=0.20.1","minecraft":"~26.3","java":">=25","fabric-api":"*","meteor-client":"*"}}
+{"schemaVersion":1,"id":"aquaclient","version":"1.0.5","name":"AquaClient","environment":"client","entrypoints":{"client":["dev.aqua.AquaClient"]},"mixins":["aquaclient.mixins.json"],"depends":{"fabricloader":">=0.20.1","minecraft":"~26.3","java":">=25","fabric-api":"*","meteor-client":"*"},"authors":["Jxkub0"],"license":"All Rights Reserved","description":"Aqua Client \u2014 Liquid Glass UI for Meteor Client on Minecraft 26.3. Proprietary build; not open source.","contact":{"homepage":"https://github.com/Jxkub0","sources":"https://github.com/Jxkub0"}}

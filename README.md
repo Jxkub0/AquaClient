@@ -1,3 +1,4 @@
+# Build: produces both `build/libs/AquaClient vX.jar` (mapped) and `build/libs/AquaClient vX (production).jar` (ProGuard-obfuscated).
 # Aqua Client UI (MC 26.3, Fabric)
 Live Meteor integration. Requires Meteor Client 26.3. Settings: config/aqua_client_config.json. Addon browser in the Settings tab downloads into mods/; restart to load.
 

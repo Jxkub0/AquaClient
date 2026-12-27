@@ -1,7 +1,37 @@
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'com.guardsquare:proguard-gradle:7.9.0' } // first ProGuard release with Java 25 support
+}
+
 plugins { id 'net.fabricmc.fabric-loom' version "${loom_version}" }
+
+import proguard.gradle.ProGuardTask
+
 version = mod_version
 base { archivesName = 'AquaClient' }
-jar { archiveFileName = "AquaClient v${version}.jar" }
+
+def ownerManifest = {
+    attributes(
+        'Implementation-Title': 'Aqua Client',
+        'Implementation-Version': "${version}",
+        'Implementation-Vendor': 'Jxkub0',
+        'Specification-Title': 'Aqua Client — Proprietary Client Build',
+        'Specification-Vendor': 'Jxkub0',
+        'License': 'All Rights Reserved',
+        'Contact': 'https://github.com/Jxkub0'
+    )
+}
+
+// Dev-named (intermediary) jar; not for distribution. remapJar below is the real output.
+jar {
+    archiveFileName = "AquaClient v${version}-dev.jar"
+    manifest ownerManifest
+}
+
+remapJar {
+    archiveFileName = "AquaClient v${version}.jar"
+    manifest ownerManifest
+}
 repositories {
     maven { url = 'https://maven.meteordev.org/releases' }
     maven { url = 'https://maven.meteordev.org/snapshots' }
@@ -13,3 +43,20 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 }
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+
+// Obfuscated production build: renames Aqua's own UI/config/addon-browser classes,
+// keeps every name Fabric, Mixin or Gson needs (see aqua-proguard.pro).
+tasks.register('obfuscateJar', ProGuardTask) {
+    dependsOn tasks.named('remapJar')
+
+    injars tasks.named('remapJar').get().archiveFile
+    outjars layout.buildDirectory.file("libs/AquaClient v${version} (production).jar")
+
+    // Everything Aqua compiles against but doesn't bundle: Minecraft, Fabric, Meteor, Mixin, Gson, JOML.
+    libraryjars sourceSets.main.compileClasspath
+    libraryjars "${System.getProperty('java.home')}/jmods", filter: '!module-info.class'
+
+    configuration file('aqua-proguard.pro')
+}
+
+tasks.named('build') { dependsOn tasks.named('obfuscateJar') }
