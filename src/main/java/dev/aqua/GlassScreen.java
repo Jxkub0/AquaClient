@@ -264,7 +264,7 @@ abstract class GlassScreen extends Screen {
                     text("Aqua Client", x + (float) Math.cos(i * Math.PI / 4) * d * 1.5f,
                         y + (float) Math.sin(i * Math.PI / 4) * d * 1.5f, size, Theme.alpha(Theme.accent(), 0.05f));
         for (float b = 0; b <= 1.5f; b += 0.75f) text("Aqua Client", x + b, y, size, Theme.WHITE);
-        centered(name + " • Minecraft 26.3", 644, y + px * 0.75f, 20, 0xCCFFFFFF);
+        centered(name + " • " + AddonStore.GAME, 644, y + px * 0.75f, 20, 0xCCFFFFFF);
     }
 
     private static final Map<String, String> ICONS = Map.of(

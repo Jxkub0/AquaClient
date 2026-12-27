@@ -7,14 +7,21 @@
  */
 package dev.aqua;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 
-/** While a "blocker" module is active, the modules it locks cannot be toggled from a menu or a keybind. */
+/**
+ * While a "blocker" module is active, the modules it locks cannot be toggled from a menu or a keybind, nor
+ * switched on by the .toggle command or a profile.
+ */
 public final class Conflicts {
     private static final Map<String, Set<String>> LOCKS = new LinkedHashMap<>();
 
@@ -45,6 +52,56 @@ public final class Conflicts {
         if (blocker == null) return false;
         Toasts.push("lock/" + module.name, "Locked by " + blocker.title, Toasts.Kind.BAD);
         return true;
+    }
+
+    /** The same for a chat command, which may still switch a locked module off. */
+    public static boolean denyCommand(Module module) {
+        if (module.isActive() || !deny(module)) return false;
+        // A typed command needs an answer even with toasts switched off.
+        if (!Config.data.notifications) module.warning("Locked by (highlight)%s(default).", blocker(module).title);
+        return true;
+    }
+
+    /** What is left of a request to switch on all of these at once; says in a toast what was skipped. */
+    public static Collection<Module> admit(Collection<Module> modules) {
+        List<Module> wanted = new ArrayList<>(), staying = new ArrayList<>();
+        for (Module m : modules) (m.isActive() ? staying : wanted).add(m);
+        Map<Module, Module> refused = refused(wanted, staying);
+        tellSkipped(refused);
+        wanted.removeAll(refused.keySet());
+        return wanted;
+    }
+
+    /**
+     * Which of the wanted modules must stay off, each with the module that locks it, if wanted and staying are
+     * to be active together. Of an exclusive pair the first one wanted wins.
+     */
+    static Map<Module, Module> refused(Collection<Module> wanted, Collection<Module> staying) {
+        Map<String, Module> on = new LinkedHashMap<>();
+        for (Module m : staying) on.put(m.name, m);
+        for (Module m : wanted) on.put(m.name, m);
+        Set<Module> undecided = new HashSet<>(wanted);
+        Map<Module, Module> refused = new LinkedHashMap<>();
+        for (Module m : wanted) {
+            undecided.remove(m);
+            for (String name : LOCKS.keySet()) {
+                Module blocker = on.get(name);
+                if (blocker == null || blocker == m || !locks(name, m.name)) continue;
+                if (locks(m.name, name) && undecided.contains(blocker)) continue;
+                refused.put(m, blocker);
+                on.remove(m.name);
+                break;
+            }
+        }
+        return refused;
+    }
+
+    static void tellSkipped(Map<Module, Module> refused) {
+        if (refused.isEmpty()) return;
+        Map.Entry<Module, Module> first = refused.entrySet().iterator().next();
+        Toasts.push("lock/skipped", refused.size() == 1
+            ? first.getKey().title + " left off • Locked by " + first.getValue().title
+            : refused.size() + " locked modules left off", Toasts.Kind.BAD);
     }
 
     /** The active module blocking this one, or null. */

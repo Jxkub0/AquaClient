@@ -187,6 +187,14 @@ final class ProfileStore {
     private static String apply(String name, JsonObject root) {
         JsonObject stored = root.getAsJsonObject("modules");
         List<Module> off = new ArrayList<>(), on = new ArrayList<>();
+        // Decided up front, so the outcome does not depend on the order in which modules are switched.
+        List<Module> wanted = new ArrayList<>(), staying = new ArrayList<>();
+        for (Module m : Modules.get().getAll()) {
+            if (m.serialize && stored.get(m.name) instanceof JsonObject o) {
+                if (flag(o, "active")) wanted.add(m);
+            } else if (m.isActive()) staying.add(m);
+        }
+        Map<Module, Module> locked = Conflicts.refused(wanted, staying);
         int failed = 0;
         for (Module m : Modules.get().getAll()) {
             if (!m.serialize || !(stored.get(m.name) instanceof JsonObject o)) continue;
@@ -196,7 +204,7 @@ final class ProfileStore {
                 System.err.println("[Aqua] profile bind for " + m.name + " skipped: " + e);
                 failed++;
             }
-            boolean active = flag(o, "active");
+            boolean active = flag(o, "active") && !locked.containsKey(m);
             if (active != m.isActive()) (active ? on : off).add(m);
         }
         // Everything off first, so modules that exclude each other never overlap.
@@ -216,6 +224,8 @@ final class ProfileStore {
             failed++;
         }
         Toasts.rebase();
-        return "Loaded \"" + name + "\"" + (failed == 0 ? "" : " • " + failed + " item(s) skipped, see log");
+        Conflicts.tellSkipped(locked);
+        return "Loaded \"" + name + "\"" + (locked.isEmpty() ? "" : " • " + locked.size() + " locked left off")
+            + (failed == 0 ? "" : " • " + failed + " item(s) skipped, see log");
     }
 }

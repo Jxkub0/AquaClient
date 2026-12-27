@@ -2,7 +2,7 @@
 - **Project:** Custom Fabric client for Minecraft 26.3 built on top of Meteor Client (JDK 25, GitHub Actions `.jar` build).
 - **Repo:** `git@github.com:Jxkub0/AquaClient.git` (branch `main`).
 - **Design System (Strict):** Clear frosted "Liquid Glass" UI with 1px specular white inner borders, Inter font, subtle cyan/violet ambient glow orbs behind glass, and NO solid colored button fills (all buttons, pills, sliders, and dropdowns remain clear frosted glass).
-- **Top Branding:** Centered header reading `Aqua Client` with `[username] • Minecraft 26.3` directly underneath.
+- **Top Branding:** Centered header reading `Aqua Client` with `[username] • 26.3` directly underneath (version number only, without the word "Minecraft").
 - **Config:** `config/aqua_client_config.json` (stores `setupCompleted`, glass style, theme mode, accent glow, button size, corner rounding, blur depth, font size, animation speed, favorites, custom tab overrides, and HUD layout).
 - **Autonomous Workflow:**
   1. Inspect the repository directly and edit files in place.
