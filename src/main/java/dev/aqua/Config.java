@@ -7,21 +7,32 @@
  */
 package dev.aqua;
 
+import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 
 public final class Config {
+    static final int MAX_NAME = 32;
+
     public enum GlassStyle { LIQUID, FLAT }
     public enum ThemeMode { LIGHT, DARK, CLEAR }
     public enum Accent { CYAN, VIOLET, AQUA_MIX, ICE_WHITE }
@@ -86,9 +97,12 @@ public final class Config {
 
         /** Repairs missing or out-of-range values from a hand-edited file. */
         private void sanitize() {
-            if (name == null) name = "";
+            name = name == null ? "" : name.strip();
+            if (name.length() > MAX_NAME) name = name.substring(0, MAX_NAME).strip();
             if (favorites == null) favorites = new LinkedHashSet<>();
             if (tabOverrides == null) tabOverrides = new HashMap<>();
+            favorites.removeIf(Objects::isNull);
+            tabOverrides.values().removeIf(tab -> tab == null || !Bridge.MOVABLE.contains(tab));
             if (hud == null) hud = new Hud();
             hud.sanitize();
             if (glassStyle == null) glassStyle = GlassStyle.LIQUID;
@@ -109,31 +123,66 @@ public final class Config {
     public static Data data = new Data();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("aqua_client_config.json");
 
+    /** The chosen name, or the account name if none is saved. */
+    static String user() {
+        return data.name.isBlank() ? Minecraft.getInstance().getUser().getName() : data.name;
+    }
+
     static void load() {
+        if (!Files.exists(FILE)) return;
+        boolean intact = false;
         try {
-            if (!Files.exists(FILE)) return;
-            Data loaded = new GsonBuilder().create().fromJson(Files.readString(FILE), Data.class);
-            if (loaded != null) {
-                loaded.sanitize();
-                data = loaded;
-            }
+            JsonObject json = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
+            intact = dropUnreadable(json);
+            data = parse(json);
         } catch (IOException | RuntimeException e) {
-            System.err.println("[Aqua] config load failed: " + e);
+            System.err.println("[Aqua] config load failed, using defaults: " + e);
+        }
+        if (intact) return;
+        // The next save replaces the file, so keep what could not be read.
+        try {
+            Files.copy(FILE, FILE.resolveSibling(FILE.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            System.err.println("[Aqua] config backup failed: " + e);
         }
     }
 
+    /** Missing fields keep their defaults, so files from older versions load as they are. */
+    private static Data parse(JsonObject json) {
+        Data loaded = new Gson().fromJson(json, Data.class);
+        loaded.sanitize();
+        return loaded;
+    }
+
+    /** Removes the fields that have the wrong type, so one bad value does not cost all the others. */
+    private static boolean dropUnreadable(JsonObject json) {
+        boolean intact = true;
+        for (String key : List.copyOf(json.keySet())) {
+            JsonObject one = new JsonObject();
+            one.add(key, json.get(key));
+            try {
+                new Gson().fromJson(one, Data.class);
+            } catch (RuntimeException e) {
+                System.err.println("[Aqua] config: ignoring unreadable \"" + key + "\": " + e.getMessage());
+                json.remove(key);
+                intact = false;
+            }
+        }
+        return intact;
+    }
+
     /** The live settings as JSON, for a profile. */
-    static JsonElement snapshot() { return new GsonBuilder().create().toJsonTree(data); }
+    static JsonElement snapshot() { return new Gson().toJsonTree(data); }
 
     /** Switches to settings from a profile. Who you are and whether setup ran are not part of a profile. */
     static void adopt(JsonElement json) {
-        Data next = new GsonBuilder().create().fromJson(json, Data.class);
-        if (next == null) return;
-        next.sanitize();
+        JsonObject settings = json.getAsJsonObject().deepCopy();
+        dropUnreadable(settings);
+        Data next = parse(settings);
         next.name = data.name;
         next.setupCompleted = data.setupCompleted;
         // Profiles saved before 1.0.7 have no say in this.
-        if (!json.getAsJsonObject().has("notifications")) next.notifications = data.notifications;
+        if (!settings.has("notifications")) next.notifications = data.notifications;
         data = next;
         save();
     }
@@ -145,6 +194,18 @@ public final class Config {
     static void save() {
         String json = new GsonBuilder().setPrettyPrinting().create().toJson(data);
         io(() -> write(json));
+    }
+
+    /** Saves and waits for the writer: its thread would otherwise be cut off when the game exits. */
+    static void flush() {
+        save();
+        try {
+            WRITER.submit(() -> {}).get(3, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            System.err.println("[Aqua] config not saved in time: " + e);
+        }
     }
 
     /** Runs file work off the render thread, in order. */

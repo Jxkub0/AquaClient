@@ -114,7 +114,7 @@ final class HudEditorScreen extends GlassScreen {
         g.nextStratum();
         orb(420, 390, 110, Theme.orbA());
         orb(868, 420, 110, Theme.orbB());
-        header(268, 44, Config.data.name);
+        header(268, 44, Config.user());
         box(364, 330, 560, 140, 18, Theme.popup(), Theme.edge());
         click(364, 330, 560, 140, () -> {});
         fitted("Drag to move • Right-click a widget to show or hide it", 644, 351, 14, Theme.dim(), 530);

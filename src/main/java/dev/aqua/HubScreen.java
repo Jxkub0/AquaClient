@@ -9,8 +9,10 @@ package dev.aqua;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Consumer;
 import meteordevelopment.meteorclient.gui.GuiThemes;
 import meteordevelopment.meteorclient.settings.BoolSetting;
@@ -99,6 +101,13 @@ final class HubScreen extends GlassScreen {
         addWidget(input);
     }
 
+    /** Drops half-finished confirmations, so a later single click cannot complete one. */
+    private void leaveSection() {
+        browser.leave();
+        profiles.leave();
+        keybinds.leave();
+    }
+
     private void select(Module m) {
         // Another module slides in again from part way.
         if (m != null && drawn != null && m != drawn) drawer = Math.min(drawer, 0.35f);
@@ -117,7 +126,7 @@ final class HubScreen extends GlassScreen {
 
         orb(230, 260, 230, Theme.orbA());
         orb(1070, 560, 240, Theme.orbB());
-        header(80, 58, Config.data.name);
+        header(80, 58, Config.user());
         box(118, 176, 1052, 492, 18, Theme.panel(), Theme.edge());
         tabs();
         box(119, 247, 1050, 1, 0, Theme.edge(), 0);
@@ -170,7 +179,7 @@ final class HubScreen extends GlassScreen {
                 if (!t.equals(tab)) fade = 0;
                 tab = t;
                 page = 0;
-                keybinds.leave();
+                leaveSection();
                 select(null);
                 setFocused(null);
             });
@@ -180,7 +189,7 @@ final class HubScreen extends GlassScreen {
     private void modules() {
         box(142, 267, 395, 37, 8, Theme.pill(), getFocused() == search ? Theme.specular() : Theme.edge());
         String q = search.getValue();
-        text(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text());
+        line(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text(), 371);
         click(142, 267, 395, 37, () -> { editing = null; setFocused(search); });
         dropdown(552, 267, 190, "Addon: " + addon, Bridge.addons(), v -> { addon = v; page = 0; });
 
@@ -206,7 +215,7 @@ final class HubScreen extends GlassScreen {
             icon("Lock", x + 14, mid + 4 * f, Theme.faint());
             line(m.title, x + 40, y + 18 * f, 16, Theme.faint(), 142);
             line("Locked by " + blocker.title, x + 40, y + 38 * f, 13, Theme.faint(), 142);
-            click(x, y, 190, h + 8 * f, () -> Toasts.push("lock/" + m.name, "Locked by " + blocker.title, Toasts.Kind.BAD),
+            click(x, y, 190, h + 8 * f, () -> Conflicts.deny(m),
                 () -> select(m));
             return;
         }
@@ -220,7 +229,7 @@ final class HubScreen extends GlassScreen {
         float left = fav ? 40 : 14;
         line(m.title, x + left, mid, 16, Theme.text(), 178 - 37 * f - left - 6);
         toggle(m.name, x + 178 - 37 * f, mid - 10 * f, on);
-        click(x, y, 190, h, m::toggle, () -> select(m));
+        click(x, y, 190, h, () -> { if (!Conflicts.deny(m)) m.toggle(); }, () -> select(m));
     }
 
     private void drawerPanel(Module m) {
@@ -228,17 +237,17 @@ final class HubScreen extends GlassScreen {
         boolean fav = Config.data.favorites.contains(m.name);
         box(951, 270, 83, 24, 12, fav ? Theme.active() : Theme.pill(), fav ? Theme.specular() : Theme.edge());
         icon("Favorites", 959, 282, Theme.text());
-        text("Favorite", 978, 282, 13, Theme.text());
+        label("Favorite", 978, 282, 13, Theme.text(), 50);
         click(951, 270, 83, 24, () -> {
             if (!Config.data.favorites.remove(m.name)) Config.data.favorites.add(m.name);
             Config.save();
         });
         box(1069, 270, 77, 24, 12, Theme.pill(), Theme.edge());
-        centered("✕ Close", 1107, 282, 13, Theme.text());
+        fitted("× Close", 1107, 282, 13, Theme.text(), 65);
         click(1069, 270, 77, 24, () -> select(null));
         box(784, 310, 362, 1, 0, Theme.edge(), 0);
 
-        text("Move Module To Tab:", 784, 337, 16, Theme.text());
+        label("Move Module To Tab:", 784, 337, 16, Theme.text(), 146);
         dropdown(937, 322, 209, Config.data.tabOverrides.getOrDefault(m.name, "Default"), Bridge.MOVABLE, v -> {
             if (v.equals("Default")) Config.data.tabOverrides.remove(m.name);
             else Config.data.tabOverrides.put(m.name, v);
@@ -251,12 +260,12 @@ final class HubScreen extends GlassScreen {
 
     private void settingRows(Module m) {
         List<Row> rows = new ArrayList<>();
-        rows.add(new Row(26, cy -> line(m.description, 784, cy, 13, Theme.dim(), 362)));
+        rows.add(new Row(26, cy -> line(text(m.description), 784, cy, 13, Theme.dim(), 362)));
         for (SettingGroup group : m.settings) {
             List<Row> visible = new ArrayList<>();
             for (Setting<?> s : group) if (s.isVisible()) add(visible, s);
             if (visible.isEmpty()) continue;
-            rows.add(new Row(28, cy -> text(group.name, 784, cy, 14, Theme.dim())));
+            rows.add(new Row(28, cy -> line(text(group.name), 784, cy, 14, Theme.dim(), 362)));
             rows.addAll(visible);
         }
         rows.add(new Row(36, cy -> button(784, cy - 15, 362, 30, "All settings in Meteor editor", false,
@@ -280,6 +289,9 @@ final class HubScreen extends GlassScreen {
         line(value == null ? s.title : s.title + ": " + value, 784, cy, 15, Theme.text(), 148);
     }
 
+    /** Addon modules may leave a name or a value null. */
+    private static String text(String s) { return s == null ? "" : s; }
+
     private void add(List<Row> rows, Setting<?> setting) {
         if (setting instanceof BoolSetting s) {
             rows.add(new Row(33, cy -> {
@@ -301,15 +313,17 @@ final class HubScreen extends GlassScreen {
             s.getSuggestions().forEach(names::add);
             rows.add(choice(s, String.valueOf(s.get()), names, s::parse));
         } else if (setting instanceof ProvidedStringSetting s) {
-            rows.add(choice(s, s.get(), List.of(s.supplier.get()), s::set));
+            String[] names = s.supplier.get();
+            rows.add(choice(s, text(s.get()), names == null ? List.of()
+                : Arrays.stream(names).filter(Objects::nonNull).toList(), s::set));
         } else if (setting instanceof StringSetting s) {
             rows.add(new Row(33, cy -> {
                 label(s, null, cy);
                 box(941, cy - 14, 205, 28, 8, Theme.pill(), editing == s ? Theme.specular() : Theme.edge());
-                line(editing == s ? s.get() + "|" : s.get(), 950, cy, 14, Theme.text(), 188);
+                line(text(s.get()) + (editing == s ? "|" : ""), 950, cy, 14, Theme.text(), 188);
                 click(941, cy - 14, 205, 28, () -> {
                     editing = null;
-                    input.setValue(s.get());
+                    input.setValue(text(s.get()));
                     editing = s;
                     setFocused(input);
                 });
@@ -395,7 +409,7 @@ final class HubScreen extends GlassScreen {
     private void dropdown(float x, float y, float w, String label, List<String> options, Consumer<String> pick) {
         box(x, y, w, 30, 8, Theme.pill(), Theme.edge());
         line(label, x + 11, y + 15, 15, Theme.text(), w - 34);
-        text("▾", x + w - 20, y + 15, 16, Theme.dim());
+        centered("▼", x + w - 14, y + 15, 10, Theme.dim());
         click(x, y, w, 30, () -> {
             popupScroll = 0;
             popup = new Popup(x, y + 34, w, options, pick);
@@ -424,11 +438,11 @@ final class HubScreen extends GlassScreen {
         segments(142, 272 - 13.5f * f, 340, section, i -> {
             if (i != section) fade = 0;
             section = i;
-            keybinds.leave();
+            leaveSection();
             setFocused(null);
         }, "MeteorAddons", "Config Profiles", "Keybinds");
-        line("User: " + Config.data.name, 494, 272, 15, Theme.dim(), 104);
-        line("Notifications", 610, 272, 15, Theme.text(), 128 - 37 * f);
+        line("User: " + Config.user(), 494, 272, 15, Theme.dim(), 104);
+        label("Notifications", 610, 272, 15, Theme.text(), 124 - 37 * f);
         toggle("notifications", 742 - 37 * f, 272 - 10 * f, Config.data.notifications);
         click(606, 256, 136, 32, () -> {
             Config.data.notifications = !Config.data.notifications;
@@ -473,8 +487,11 @@ final class HubScreen extends GlassScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
-        // Clicking anywhere else gives up on a pending rebind; a Rebind button then starts its own.
+        // Clicking anywhere else gives up on a pending rebind or text entry; the control under the mouse
+        // then starts its own.
         binding = null;
+        editing = null;
+        setFocused(null);
         return super.mouseClicked(e, doubled);
     }
 
@@ -495,13 +512,13 @@ final class HubScreen extends GlassScreen {
             setFocused(null);
             return true;
         }
-        if (getFocused() == profileName || getFocused() == keySearch) {
-            // Right Shift types capitals here, so it must not close the menu.
+        if (getFocused() instanceof EditBox) {
+            // The menu key may be a letter, and Right Shift types capitals: neither may close the menu here.
             if (getFocused() == profileName && e.key() == InputConstants.KEY_RETURN) { profiles.save(profileName); return true; }
             return super.keyPressed(e);
         }
         // Meteor opens us on key press and the same event then reaches this screen: wait for a frame.
-        if (ready && editing == null && KeyBinds.OPEN_GUI.matches(e)) { onClose(); return true; }
+        if (ready && KeyBinds.OPEN_GUI.matches(e)) { onClose(); return true; }
         return super.keyPressed(e);
     }
 }

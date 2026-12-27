@@ -40,6 +40,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import net.fabricmc.loader.api.FabricLoader;
@@ -259,6 +260,7 @@ final class AddonStore {
                 notice = a.name + ": " + e.getMessage();
                 Toasts.push("addon/" + a.key, a.name + " failed: " + e.getMessage(), Toasts.Kind.BAD);
             } catch (InterruptedException e) {
+                progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
                 Thread.currentThread().interrupt();
             } finally {
                 try {
@@ -356,6 +358,9 @@ final class AddonStore {
                     try (ZipFile existing = new ZipFile(other.toFile())) {
                         if (existing.getEntry("fabric.mod.json") != null && str(metadata(existing), "id").equals(id))
                             throw new IOException("Already in mods folder: " + other.getFileName());
+                    } catch (ZipException | RuntimeException e) {
+                        // Someone else's broken jar says nothing about this one.
+                        System.err.println("[Aqua] skipping unreadable " + other.getFileName() + ": " + e);
                     }
                 }
             }

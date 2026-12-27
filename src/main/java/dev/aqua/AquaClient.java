@@ -8,6 +8,7 @@
 package dev.aqua;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -19,6 +20,7 @@ public class AquaClient implements ClientModInitializer {
     public void onInitializeClient() {
         Config.load();
         HudOverlay.register();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.flush());
         // First launch: show the wizard once over the title screen.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             Toasts.tick();

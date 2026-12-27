@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -140,6 +141,18 @@ abstract class GlassScreen extends Screen {
         };
     }
 
+    /** Our text fields are invisible widgets: Tab and the arrows must not move the focus to one out of sight. */
+    @Override
+    public boolean keyPressed(KeyEvent e) {
+        int key = e.key();
+        if (key == InputConstants.KEY_TAB || key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN
+            || key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT) {
+            if (getFocused() != null) getFocused().keyPressed(e);
+            return true;
+        }
+        return super.keyPressed(e);
+    }
+
     @Override public boolean isPauseScreen() { return false; }
 
     // ---- input ----
@@ -195,6 +208,7 @@ abstract class GlassScreen extends Screen {
     protected void text(String s, float x, float cy, float px, int color) { glass.text(s, x, cy, px, color); }
     protected void centered(String s, float cx, float cy, float px, int color) { glass.centered(s, cx, cy, px, color); }
     protected void line(String s, float x, float cy, float px, int color, float max) { glass.line(s, x, cy, px, color, max); }
+    protected void label(String s, float x, float cy, float px, int color, float max) { glass.label(s, x, cy, px, color, max); }
     protected void fitted(String s, float cx, float cy, float px, int color, float max) { glass.fitted(s, cx, cy, px, color, max); }
 
     // ---- widgets ----
@@ -207,7 +221,7 @@ abstract class GlassScreen extends Screen {
         if (selected) glow(x, y, w, h, h / 2, Theme.accent());
         box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), lit),
             selected ? Theme.specular() : Theme.edge());
-        centered(label, x + w / 2, y + h / 2, 15, Theme.text());
+        fitted(label, x + w / 2, y + h / 2, 15, Theme.text(), w - 16);
         click(x, y, w, h, action);
     }
 
@@ -226,7 +240,7 @@ abstract class GlassScreen extends Screen {
             int index = i;
             float sx = x + 2 + i * each;
             if (i == active) box(sx, y + 2, each, h - 4, 6, Theme.active(), Theme.edge());
-            fitted(names[i], sx + each / 2, y + h / 2, 14, i == active ? Theme.text() : Theme.dim(), each - 4);
+            fitted(names[i], sx + each / 2, y + h / 2, 14, i == active ? Theme.text() : Theme.dim(), each - 12);
             click(sx, y, each, h, () -> pick.accept(index));
         }
     }

@@ -116,7 +116,8 @@ final class Toasts {
             if (t.heldMs >= HOLD_MS) t.leaving = true;
             t.lift = Float.isNaN(t.lift) ? slot : Glass.ease(t.lift, slot, ms);
             pill(t, right, bottom - t.lift, overMenu);
-            if (!t.leaving) slot += H + GAP;
+            // A leaving toast keeps its place until it is gone, so none slides over another.
+            slot += H + GAP;
         }
         graphics.pose().popMatrix();
         GLASS.alpha = 1;

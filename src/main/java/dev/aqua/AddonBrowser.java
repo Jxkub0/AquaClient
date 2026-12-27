@@ -21,6 +21,9 @@ final class AddonBrowser {
         row = Math.clamp(row + step, 0, maxRow);
     }
 
+    /** Forgets a download that was not confirmed. */
+    void leave() { confirming = ""; }
+
     void draw(GlassScreen s, EditBox search, boolean focused) {
         AddonStore.loadOnce();
         String q = search.getValue();
@@ -84,7 +87,7 @@ final class AddonBrowser {
             if (confirming.equals(a.key())) label = "Confirm";
             else if (p != null) label = "Retry";
         }
-        float bx = x + 363, by = y + 25;
+        float bx = x + 363, by = y + 12;
         s.box(bx, by, 122, 34, 12, ready && s.hovered(bx, by, 122, 34) ? Theme.active() : Theme.pill(),
             ready ? Theme.specular() : Theme.edge());
         if (p != null && p.stage() == AddonStore.Stage.DOWNLOADING)

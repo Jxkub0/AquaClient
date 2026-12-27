@@ -28,7 +28,7 @@ final class SetupScreen extends GlassScreen {
             : Config.data.name.isEmpty() ? minecraft.getUser().getName() : Config.data.name;
         // Invisible: handles typing only; the text is drawn in our own font.
         name = new EditBox(font, 0, 0, 1, 1, Component.literal("Profile name"));
-        name.setMaxLength(32);
+        name.setMaxLength(Config.MAX_NAME);
         name.setValue(start);
         addWidget(name);
         if (step == 0) setFocused(name);
@@ -87,7 +87,7 @@ final class SetupScreen extends GlassScreen {
         if (step > 0) button(340, 597, 110, 38, "← Back", false, () -> go(step - 1));
         else {
             box(340, 601, 154, 30, 15, Theme.pill(), Theme.edge());
-            centered("Welcome • Step 1/4", 417, 616, 14, Theme.dim());
+            fitted("Welcome • Step 1/4", 417, 616, 14, Theme.dim(), 130);
         }
         button(686, 593, 262, 46, NEXT[step], step == 3, this::next);
     }
@@ -102,13 +102,13 @@ final class SetupScreen extends GlassScreen {
         text("Enter Your Name / Profile Name:", 356, 446, 16, Theme.text());
         box(356, 464, 576, 36, 8, Theme.pill(), getFocused() == name ? Theme.specular() : Theme.edge());
         text(name.getValue(), 369, 482, 16, Theme.text());
-        if (System.currentTimeMillis() / 500 % 2 == 0)
+        if (getFocused() == name && System.currentTimeMillis() / 500 % 2 == 0)
             box(371 + textWidth(name.getValue(), 16), 473, 1, 18, 0, Theme.text(), 0);
         click(356, 464, 576, 36, () -> setFocused(name));
 
         box(340, 534, 608, 39, 11, Theme.pill(), Theme.edge());
         text("✓", 357, 553, 16, Theme.CHECK);
-        text("Addon compatibility enabled • Minecraft 26.3 • Clean Liquid Glass Interface", 378, 553, 14, Theme.text());
+        label("Addon compatibility enabled • Minecraft 26.3 • Clean Liquid Glass Interface", 378, 553, 14, Theme.text(), 556);
     }
 
     private void line(String s, float cy) {
@@ -177,7 +177,7 @@ final class SetupScreen extends GlassScreen {
     private interface Setter { void set(float value); }
 
     private void setting(float cy, String label, float value, float min, float max, Setter setter) {
-        text(label, 356, cy, 16, Theme.text());
+        label(label, 356, cy, 16, Theme.text(), 218);
         slider(590, cy, 330, (value - min) / (max - min), v -> setter.set(min + v * (max - min)));
     }
 

@@ -29,6 +29,9 @@ final class ProfilePanel {
         row = Math.clamp(row + step, 0, maxRow);
     }
 
+    /** Forgets an overwrite or delete that was not confirmed. */
+    void leave() { confirming = ""; }
+
     /** First click asks, second click acts. */
     private boolean confirmed(String action) {
         boolean yes = confirming.equals(action);

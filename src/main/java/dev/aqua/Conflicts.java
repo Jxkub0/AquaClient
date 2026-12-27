@@ -14,7 +14,7 @@ import java.util.Set;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 
-/** While a "blocker" module is active, the modules it locks cannot be toggled from the GUI. */
+/** While a "blocker" module is active, the modules it locks cannot be toggled from a menu or a keybind. */
 public final class Conflicts {
     private static final Map<String, Set<String>> LOCKS = new LinkedHashMap<>();
 
@@ -37,6 +37,14 @@ public final class Conflicts {
 
     private static boolean locks(String blocker, String target) {
         return LOCKS.getOrDefault(blocker, Set.of()).contains(target);
+    }
+
+    /** True if a user toggle of this module must be refused; also says so in a toast. */
+    public static boolean deny(Module module) {
+        Module blocker = blocker(module);
+        if (blocker == null) return false;
+        Toasts.push("lock/" + module.name, "Locked by " + blocker.title, Toasts.Kind.BAD);
+        return true;
     }
 
     /** The active module blocking this one, or null. */

@@ -130,6 +130,12 @@ final class Glass {
         text(s, x, cy, size, color);
     }
 
+    /** Left-aligned text, shrunk as far as needed but never cut: for fixed labels. */
+    void label(String s, float x, float cy, float px, int color, float max) {
+        float width = textWidth(s, px);
+        text(s, x, cy, width > max ? px * max / width : px, color);
+    }
+
     /** Centred text, shrunk if wider than max. */
     void fitted(String s, float cx, float cy, float px, int color, float max) {
         float width = textWidth(s, px);

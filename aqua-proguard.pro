@@ -36,6 +36,7 @@
 -dontwarn net.fabricmc.**
 -dontwarn com.mojang.**
 -dontwarn org.spongepowered.**
+-dontwarn com.llamalad7.**
 -dontwarn com.google.gson.**
 -dontwarn org.joml.**
 -dontwarn javax.annotation.**

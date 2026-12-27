@@ -98,8 +98,7 @@ final class HudOverlay {
     private static Piece piece(Glass p, String text, float px) { return new Piece(text, p.textWidth(text, px)); }
 
     private static List<Piece> watermark(Glass p) {
-        String name = Config.data.name.isBlank() ? Minecraft.getInstance().getUser().getName() : Config.data.name;
-        return List.of(piece(p, "Aqua Client", 14), piece(p, " • " + name + " • " + AddonStore.GAME, 14));
+        return List.of(piece(p, "Aqua Client", 14), piece(p, " • " + Config.user() + " • " + AddonStore.GAME, 14));
     }
 
     private static List<Piece> modules(Glass p, int maxRows, boolean preview) {
