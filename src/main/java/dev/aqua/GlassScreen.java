@@ -250,6 +250,17 @@ abstract class GlassScreen extends Screen {
         text(s, cx - textWidth(s, px) / 2, cy, px, color);
     }
 
+    /** Left-aligned text, shrunk to fit max, cut with an ellipsis if still too long. */
+    protected void line(String s, float x, float cy, float px, int color, float max) {
+        float width = textWidth(s, px), size = width > max ? Math.max(px * 0.8f, px * max / width) : px;
+        if (textWidth(s, size) > max) {
+            int end = s.length();
+            while (end > 0 && textWidth(s.substring(0, end) + "…", size) > max) end--;
+            s = s.substring(0, end) + "…";
+        }
+        text(s, x, cy, size, color);
+    }
+
     /** Centred text, shrunk if wider than max. */
     protected void fitted(String s, float cx, float cy, float px, int color, float max) {
         float width = textWidth(s, px);

@@ -1,0 +1,365 @@
+package dev.aqua;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.api.VersionParsingException;
+import net.fabricmc.loader.api.metadata.ModOrigin;
+import net.fabricmc.loader.api.metadata.version.VersionPredicate;
+
+/** Catalog and downloads. All network and disk work runs on virtual threads. */
+final class AddonStore {
+    /** The data file behind meteoraddons.com. */
+    private static final String CATALOG =
+        "https://raw.githubusercontent.com/cqb13/meteor-addon-scanner/refs/heads/addons/addons.json";
+    static final String GAME = "26.3";
+    private static final long MAX_CATALOG = 20L << 20, MAX_JAR = 64L << 20;
+    private static final Set<String> HOSTS = Set.of("raw.githubusercontent.com", "github.com", "api.github.com",
+        "objects.githubusercontent.com", "release-assets.githubusercontent.com");
+
+    record Addon(String key, String name, String author, String description, String version,
+                 String url, boolean compatible, boolean verified, int stars) {}
+
+    enum Stage { DOWNLOADING, VERIFYING, FAILED }
+    record Progress(Stage stage, float fraction, long bytes) {}
+
+    static volatile List<Addon> addons = List.of();
+    static volatile String notice = "";
+    static volatile boolean loading;
+    /** addon key -> true if Fabric already loaded it, false if a restart is needed. */
+    static final Map<String, Boolean> installed = new ConcurrentHashMap<>();
+    static final Map<String, Progress> progress = new ConcurrentHashMap<>();
+
+    private static final ExecutorService IO = Executors.newVirtualThreadPerTaskExecutor();
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build();
+    private static final Object INSTALL_LOCK = new Object();
+    private static boolean started;
+
+    private AddonStore() {}
+
+    private static Path mods() { return FabricLoader.getInstance().getGameDir().resolve("mods"); }
+    private static Path cache() { return FabricLoader.getInstance().getConfigDir().resolve("aqua_addons_cache.json"); }
+
+    static void loadOnce() {
+        if (!started) refresh();
+        started = true;
+    }
+
+    static void refresh() {
+        if (loading) return;
+        loading = true;
+        notice = "";
+        IO.execute(() -> {
+            try {
+                String json = fetchText(CATALOG, MAX_CATALOG);
+                publish(parse(json));
+                Files.writeString(cache(), json);
+            } catch (IOException | RuntimeException e) {
+                String why = String.valueOf(e.getMessage());
+                why = why.contains("429") || why.contains("403") ? "Rate-limited" : "Offline or catalog unavailable";
+                try {
+                    publish(parse(Files.readString(cache())));
+                    notice = why + " • showing cached list";
+                } catch (IOException | RuntimeException noCache) {
+                    notice = why + " • press Refresh to retry";
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                loading = false;
+            }
+        });
+    }
+
+    private static void publish(List<Addon> list) throws IOException {
+        scan(list);
+        addons = list;
+    }
+
+    // ---- network ----
+    /** GET that follows redirects itself so that every hop must be HTTPS on an allowed host. */
+    private static HttpResponse<InputStream> open(String url) throws IOException, InterruptedException {
+        URI uri = URI.create(url);
+        for (int hop = 0; hop < 5; hop++) {
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || !HOSTS.contains(uri.getHost()))
+                throw new IOException("Blocked host: " + uri.getHost());
+            HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
+                .header("User-Agent", "AquaClient").GET().build();
+            HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            int code = response.statusCode();
+            if (code == 200) return response;
+            response.body().close();
+            if (code < 300 || code >= 400) throw new IOException("HTTP " + code);
+            uri = uri.resolve(response.headers().firstValue("location")
+                .orElseThrow(() -> new IOException("Redirect without location")));
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static String fetchText(String url, long max) throws IOException, InterruptedException {
+        try (InputStream in = open(url).body()) {
+            byte[] bytes = in.readNBytes((int) max + 1);
+            if (bytes.length > max) throw new IOException("Response too large");
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+    }
+
+    // ---- catalog ----
+    private static String str(JsonObject o, String key) {
+        JsonElement e = o == null ? null : o.get(key);
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : "";
+    }
+
+    private static JsonObject obj(JsonObject o, String key) {
+        JsonElement e = o == null ? null : o.get(key);
+        return e != null && e.isJsonObject() ? e.getAsJsonObject() : new JsonObject();
+    }
+
+    private static boolean contains(JsonObject o, String key, String value) {
+        JsonElement e = o.get(key);
+        if (e == null || !e.isJsonArray()) return false;
+        for (JsonElement item : e.getAsJsonArray())
+            if (item.isJsonPrimitive() && item.getAsString().equals(value)) return true;
+        return false;
+    }
+
+    static List<Addon> parse(String json) {
+        List<Addon> list = new ArrayList<>();
+        for (JsonElement element : JsonParser.parseString(json).getAsJsonArray()) {
+            if (!element.isJsonObject()) continue;
+            JsonObject a = element.getAsJsonObject(), repo = obj(a, "repo"), links = obj(a, "links"), custom = obj(a, "custom");
+            String key = str(repo, "id").toLowerCase(Locale.ROOT);
+            if (!key.matches("[a-z0-9_.-]+/[a-z0-9_.-]+")) continue;
+            List<String> authors = new ArrayList<>();
+            if (a.get("authors") instanceof JsonArray names)
+                for (JsonElement n : names) if (n.isJsonPrimitive()) authors.add(n.getAsString());
+            String url = str(links, "latest_release");
+            // Only accept a release asset that belongs to the listed repository.
+            if (!url.toLowerCase(Locale.ROOT).startsWith("https://github.com/" + key + "/releases/download/")
+                || !url.endsWith(".jar")) url = "";
+            String description = str(custom, "description").isBlank() ? str(a, "description") : str(custom, "description");
+            JsonElement stars = repo.get("stars");
+            list.add(new Addon(key, str(a, "name"), authors.isEmpty() ? str(repo, "owner") : String.join(", ", authors),
+                description.replaceAll("\\s+", " ").strip(), versionOf(url),
+                url, str(a, "mc_version").equals(GAME) || contains(custom, "supported_versions", GAME),
+                str(a, "verified").equals("true"), stars != null && stars.isJsonPrimitive() ? stars.getAsInt() : 0));
+        }
+        list.sort(Comparator.comparingInt(Addon::stars).reversed()
+            .thenComparing(Addon::name, String.CASE_INSENSITIVE_ORDER));
+        return List.copyOf(list);
+    }
+
+    private static final Pattern VERSION = Pattern.compile("\\d+(?:\\.\\d+)+");
+
+    /** The catalog has no addon version, so read it from the jar's file name. */
+    private static String versionOf(String url) {
+        Matcher m = VERSION.matcher(url.substring(url.lastIndexOf('/') + 1));
+        String found = "";
+        while (m.find()) if (!m.group().matches("(1\\.2\\d|26\\.\\d)(\\.\\d+)?")) found = m.group(); // skip Minecraft versions
+        return found.isEmpty() ? "?" : "v" + found;
+    }
+
+    // ---- install state ----
+    private static String prefix(Addon a) { return "aqua__" + a.key.replace("/", "__") + "__"; }
+
+    private static void scan(List<Addon> list) throws IOException {
+        Set<Path> loadedJars = new HashSet<>();
+        Set<String> loadedNames = new HashSet<>();
+        for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {
+            loadedNames.add(mod.getMetadata().getName().toLowerCase(Locale.ROOT));
+            if (mod.getOrigin().getKind() == ModOrigin.Kind.PATH)
+                for (Path p : mod.getOrigin().getPaths()) loadedJars.add(p.getFileName());
+        }
+        List<Path> files = new ArrayList<>();
+        if (Files.isDirectory(mods()))
+            try (DirectoryStream<Path> dir = Files.newDirectoryStream(mods(), "*.jar")) {
+                dir.forEach(files::add);
+            }
+        for (Addon a : list) {
+            Boolean state = loadedNames.contains(a.name.toLowerCase(Locale.ROOT)) ? Boolean.TRUE : null;
+            for (Path file : files)
+                if (file.getFileName().toString().toLowerCase(Locale.ROOT).startsWith(prefix(a)))
+                    state = loadedJars.contains(file.getFileName());
+            if (state != null) installed.put(a.key, state);
+        }
+    }
+
+    // ---- download ----
+    static void download(Addon a) {
+        if (a.url.isEmpty() || !a.compatible || installed.containsKey(a.key)) return;
+        Progress old = progress.get(a.key);
+        if (old != null && old.stage != Stage.FAILED) return;
+        progress.put(a.key, new Progress(Stage.DOWNLOADING, 0, 0));
+        IO.execute(() -> {
+            Path tmp = null;
+            try {
+                Files.createDirectories(mods());
+                String file = a.url.substring(a.url.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9_.+-]", "_");
+                Path target = mods().resolve(prefix(a) + file);
+                if (Files.exists(target)) throw new IOException("File already exists");
+                tmp = Files.createTempFile(mods(), "aqua-", ".tmp");
+                String sha = transfer(a, tmp);
+                progress.put(a.key, new Progress(Stage.VERIFYING, 1, 0));
+                String expected = publishedSha(a.url);
+                if (expected != null && !expected.equalsIgnoreCase(sha)) throw new IOException("Checksum mismatch");
+                synchronized (INSTALL_LOCK) {
+                    verify(tmp);
+                    Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
+                }
+                installed.put(a.key, false);
+                progress.remove(a.key);
+                notice = a.name + " downloaded"
+                    + (expected == null ? " (no checksum available)" : " (checksum OK)");
+            } catch (IOException | RuntimeException e) {
+                progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
+                notice = a.name + ": " + e.getMessage();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                try {
+                    if (tmp != null) Files.deleteIfExists(tmp);
+                } catch (IOException e) {
+                    System.err.println("[Aqua] could not delete " + tmp + ": " + e);
+                }
+            }
+        });
+    }
+
+    /** Streams the jar into tmp and returns its SHA-256. */
+    private static String transfer(Addon a, Path tmp) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response = open(a.url);
+        long length = response.headers().firstValueAsLong("content-length").orElse(-1);
+        try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(tmp)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[1 << 15];
+            long total = 0;
+            for (int n; (n = in.read(buffer)) != -1; ) {
+                total += n;
+                if (total > MAX_JAR) throw new IOException("Jar larger than 64 MB");
+                out.write(buffer, 0, n);
+                digest.update(buffer, 0, n);
+                progress.put(a.key, new Progress(Stage.DOWNLOADING, length > 0 ? (float) total / length : 0, total));
+            }
+            if (length > 0 && total != length) throw new IOException("Incomplete download");
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** GitHub's own digest for the asset, or null if it has none or the API is unavailable. */
+    private static String publishedSha(String url) throws InterruptedException {
+        String[] p = URI.create(url).getRawPath().split("/");
+        if (p.length != 7) return null;
+        try {
+            String api = "https://api.github.com/repos/" + p[1] + "/" + p[2] + "/releases/tags/" + p[5];
+            JsonObject release = JsonParser.parseString(fetchText(api, 4L << 20)).getAsJsonObject();
+            for (JsonElement asset : release.getAsJsonArray("assets")) {
+                JsonObject o = asset.getAsJsonObject();
+                if (url.equalsIgnoreCase(str(o, "browser_download_url")) && str(o, "digest").startsWith("sha256:"))
+                    return str(o, "digest").substring(7);
+            }
+        } catch (IOException | RuntimeException e) {
+            System.err.println("[Aqua] no checksum: " + e.getMessage());
+        }
+        return null;
+    }
+
+    // ---- verification: refuse anything that would stop the game from starting ----
+    private static JsonObject metadata(ZipFile zip) throws IOException {
+        ZipEntry entry = zip.getEntry("fabric.mod.json");
+        if (entry == null) throw new IOException("Not a Fabric mod");
+        try (InputStream in = zip.getInputStream(entry)) {
+            return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    /** Ids of the mods bundled inside a jar, one level deep. */
+    private static Set<String> bundled(ZipFile zip) throws IOException {
+        Set<String> ids = new HashSet<>();
+        for (ZipEntry entry : zip.stream().filter(e -> e.getName().endsWith(".jar")).toList()) {
+            try (ZipInputStream nested = new ZipInputStream(zip.getInputStream(entry))) {
+                for (ZipEntry inner; (inner = nested.getNextEntry()) != null; )
+                    if (inner.getName().equals("fabric.mod.json"))
+                        ids.add(str(JsonParser.parseString(new String(nested.readAllBytes(), StandardCharsets.UTF_8))
+                            .getAsJsonObject(), "id"));
+            }
+        }
+        return ids;
+    }
+
+    private static boolean matches(JsonElement ranges, ModContainer mod) throws IOException {
+        List<JsonElement> options = ranges.isJsonArray() ? ranges.getAsJsonArray().asList() : List.of(ranges);
+        try {
+            for (JsonElement range : options)
+                if (VersionPredicate.parse(range.getAsString()).test(mod.getMetadata().getVersion())) return true;
+        } catch (VersionParsingException e) {
+            throw new IOException("Unreadable version range", e);
+        }
+        return false;
+    }
+
+    static void verify(Path jar) throws IOException {
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            JsonObject meta = metadata(zip);
+            String id = str(meta, "id");
+            if (!obj(meta, "entrypoints").has("meteor")) throw new IOException("Not a Meteor addon");
+            FabricLoader loader = FabricLoader.getInstance();
+            if (id.isEmpty() || loader.isModLoaded(id)) throw new IOException("Mod id already installed: " + id);
+            try (DirectoryStream<Path> dir = Files.newDirectoryStream(mods(), "*.jar")) {
+                for (Path other : dir) {
+                    try (ZipFile existing = new ZipFile(other.toFile())) {
+                        if (existing.getEntry("fabric.mod.json") != null && str(metadata(existing), "id").equals(id))
+                            throw new IOException("Already in mods folder: " + other.getFileName());
+                    }
+                }
+            }
+            Set<String> own = bundled(zip);
+            for (Map.Entry<String, JsonElement> dep : obj(meta, "depends").entrySet()) {
+                if (own.contains(dep.getKey())) continue;
+                ModContainer mod = loader.getModContainer(dep.getKey()).orElse(null);
+                if (mod == null) throw new IOException("Needs missing mod: " + dep.getKey());
+                if (!matches(dep.getValue(), mod)) throw new IOException("Incompatible " + dep.getKey() + " version");
+            }
+            for (Map.Entry<String, JsonElement> bad : obj(meta, "breaks").entrySet()) {
+                ModContainer mod = loader.getModContainer(bad.getKey()).orElse(null);
+                if (mod != null && matches(bad.getValue(), mod)) throw new IOException("Conflicts with " + bad.getKey());
+            }
+        }
+    }
+}

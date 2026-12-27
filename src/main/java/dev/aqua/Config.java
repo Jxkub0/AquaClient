@@ -9,6 +9,8 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Config {
@@ -65,10 +67,19 @@ public final class Config {
         }
     }
 
+    /** One writer thread keeps saves in order without blocking the render thread. */
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(
+        Thread.ofPlatform().daemon().name("aqua-config").factory());
+
     static void save() {
+        String json = new GsonBuilder().setPrettyPrinting().create().toJson(data);
+        WRITER.execute(() -> write(json));
+    }
+
+    private static void write(String json) {
         try {
             Path tmp = FILE.resolveSibling("aqua_client_config.json.tmp");
-            Files.writeString(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(data));
+            Files.writeString(tmp, json);
             Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             System.err.println("[Aqua] config save failed: " + e);

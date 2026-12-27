@@ -40,7 +40,8 @@ final class HubScreen extends GlassScreen {
     private float drawer;
     private int page, pages = 1, scroll, maxScroll, popupScroll;
     private boolean ready;
-    private EditBox search, input;
+    private EditBox search, input, addonSearch;
+    private final AddonBrowser browser = new AddonBrowser();
 
     @Override
     protected void init() {
@@ -50,6 +51,11 @@ final class HubScreen extends GlassScreen {
         search.setValue(q);
         search.setResponder(s -> page = 0);
         addWidget(search);
+        String aq = addonSearch == null ? "" : addonSearch.getValue();
+        addonSearch = new EditBox(font, 0, 0, 1, 1, Component.literal("Search addons"));
+        addonSearch.setMaxLength(64);
+        addonSearch.setValue(aq);
+        addWidget(addonSearch);
         input = new EditBox(font, 0, 0, 1, 1, Component.literal("Setting value"));
         input.setMaxLength(256);
         input.setResponder(s -> { if (editing != null) editing.set(s); });
@@ -73,10 +79,11 @@ final class HubScreen extends GlassScreen {
         box(118, 176, 1052, 492, 18, Theme.panel(), Theme.edge());
         tabs();
         box(119, 247, 1050, 1, 0, Theme.edge(), 0);
-        box(763, 248, 1, 419, 0, Theme.edge(), 0);
+        if (!tab.equals("Settings")) box(763, 248, 1, 419, 0, Theme.edge(), 0);
         if (tab.equals("Settings")) settingsTab(); else modules();
 
-        if (drawer < 0.5f) centered("Right-click a module to configure", 966, 458, 15, Theme.faint());
+        if (tab.equals("Settings")) drawer = 0;
+        else if (drawer < 0.5f) centered("Right-click a module to configure", 966, 458, 15, Theme.faint());
         else if (selected != null) {
             g.pose().pushMatrix();
             g.pose().translate((1 - drawer) * 40, 0);
@@ -102,7 +109,7 @@ final class HubScreen extends GlassScreen {
             float start = x[i] + (w[i] - textWidth(t, px) - 21) / 2;
             icon(t, start, 212, Theme.text());
             text(t, start + 21, 212, px, Theme.text());
-            click(x[i], y, w[i], h, () -> { tab = t; page = 0; select(null); });
+            click(x[i], y, w[i], h, () -> { tab = t; page = 0; select(null); setFocused(null); });
         }
     }
 
@@ -147,12 +154,6 @@ final class HubScreen extends GlassScreen {
         line(m.title, x + left, mid, 16, Theme.text(), 178 - 37 * f - left - 6);
         toggle(m.name, x + 178 - 37 * f, mid - 10 * f, on);
         click(x, y, 190, h, m::toggle, () -> select(m));
-    }
-
-    /** Left-aligned text, shrunk if wider than max. */
-    private void line(String s, float x, float cy, float px, int color, float max) {
-        float width = textWidth(s, px);
-        text(s, x, cy, width > max ? px * max / width : px, color);
     }
 
     private void drawerPanel(Module m) {
@@ -345,10 +346,10 @@ final class HubScreen extends GlassScreen {
     }
 
     private void settingsTab() {
-        text("Profile: " + Config.data.name, 142, 290, 18, Theme.text());
-        text("Glass style: " + pretty(Config.data.glassStyle), 142, 322, 16, Theme.dim());
-        button(142, 350, 240, 38 * sizeFactor(), "Re-run Setup Wizard", false,
-            () -> minecraft.gui.setScreen(new SetupScreen()));
+        line("MeteorAddons Browser • Profile: " + Config.data.name, 142, 272, 17, Theme.text(), 700);
+        button(926, 256, 220, 32, "Re-run Setup Wizard", false, () -> minecraft.gui.setScreen(new SetupScreen()));
+        browser.draw(this, addonSearch, getFocused() == addonSearch);
+        click(142, 300, 600, 36, () -> setFocused(addonSearch));
     }
 
     private static String pretty(Enum<?> value) {
@@ -360,6 +361,7 @@ final class HubScreen extends GlassScreen {
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
         int step = vertical > 0 ? -1 : vertical < 0 ? 1 : 0;
         if (popup != null) popupScroll += step;
+        else if (tab.equals("Settings")) browser.scroll(step);
         else if (mx > 763 && selected != null) scroll = Math.clamp(scroll + step, 0, maxScroll);
         else page = Math.clamp(page + step, 0, pages - 1);
         return true;
