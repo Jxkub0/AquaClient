@@ -7,12 +7,22 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.resources.Identifier;
 
 public class AquaClient implements ClientModInitializer {
+    private boolean prompted;
+
     @Override
     public void onInitializeClient() {
         Config.load();
+        // First launch: show the wizard once over the title screen.
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (!prompted && !Config.data.setupCompleted && mc.gui.screen() instanceof TitleScreen) {
+                prompted = true;
+                mc.gui.setScreen(new SetupScreen());
+            }
+        });
         // With Meteor installed, its Right Shift bind is redirected by GuiMixin instead.
         if (FabricLoader.getInstance().isModLoaded("meteor-client")) return;
         KeyMapping open = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.aquaclient.open",
@@ -24,6 +34,6 @@ public class AquaClient implements ClientModInitializer {
     }
 
     public static Screen screen() {
-        return Config.data.setupDone ? new HubScreen() : new SetupScreen();
+        return Config.data.setupCompleted ? new HubScreen() : new SetupScreen();
     }
 }

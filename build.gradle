@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version "${loom_version}" }
-version = '1.0.1'
+version = mod_version
 base { archivesName = 'AquaClient' }
 jar { archiveFileName = "AquaClient v${version}.jar" }
 dependencies {

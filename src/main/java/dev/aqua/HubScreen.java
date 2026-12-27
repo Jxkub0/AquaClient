@@ -17,7 +17,6 @@ final class HubScreen extends GlassScreen {
     private boolean binding;
     private float drawer;
     private int page;
-    private long last = System.currentTimeMillis();
     private EditBox search;
 
     @Override
@@ -31,28 +30,27 @@ final class HubScreen extends GlassScreen {
 
     @Override
     protected void draw() {
-        long now = System.currentTimeMillis();
-        drawer += ((selected == null ? 0 : 1) - drawer) * Math.min(1, (now - last) / 80f);
-        last = now;
+        drawer = approach(drawer, selected == null ? 0 : 1);
 
-        title(80, 58, Config.data.name + " • 26.3");
-        glow(130, 190, 340, 260, 20, Theme.VIOLET);
-        glow(820, 380, 330, 270, 20, Theme.CYAN);
-        box(118, 176, 1052, 492, 18, Theme.PANEL, Theme.EDGE);
+        orb(230, 260, 230, Theme.orbA());
+        orb(1070, 560, 240, Theme.orbB());
+        header(80, 58, Config.data.name);
+        box(118, 176, 1052, 492, 18, Theme.panel(), Theme.edge());
         tabs();
-        box(119, 247, 1050, 1, 0, Theme.EDGE, 0);
-        box(763, 248, 1, 419, 0, Theme.EDGE, 0);
+        box(119, 247, 1050, 1, 0, Theme.edge(), 0);
+        box(763, 248, 1, 419, 0, Theme.edge(), 0);
         if (tab.equals("Settings")) settingsTab(); else modules();
 
-        if (drawer < 0.5f) centered("Right-click a module to configure", 966, 458, 15, Theme.FAINT);
+        if (drawer < 0.5f) centered("Right-click a module to configure", 966, 458, 15, Theme.faint());
         else if (selected != null) {
             g.pose().pushMatrix();
             g.pose().translate((1 - drawer) * 40, 0);
             drawerPanel(selected);
             g.pose().popMatrix();
         }
-        centered("UI Size: Medium  •  Theme: Pure Clear  •  Accents: Cyan & Violet  •  Right-Click to Configure",
-            644, 696, 15, Theme.DIM);
+        centered("UI Size: " + pretty(Config.data.buttonSize) + "  •  Theme: " + pretty(Config.data.themeMode)
+            + "  •  Accent: " + pretty(Config.data.accent) + "  •  Right-Click to Configure",
+            644, 696, 15, 0xCCFFFFFF);
         if (popup != null) drawPopup(popup);
     }
 
@@ -62,19 +60,21 @@ final class HubScreen extends GlassScreen {
         for (int i = 0; i < Mods.TABS.length; i++) {
             String t = Mods.TABS[i];
             boolean on = t.equals(tab);
-            if (on) glow(x[i], 193, w[i], 37, 18, Theme.CYAN);
-            box(x[i], 193, w[i], 37, 18, on ? Theme.ACTIVE : Theme.PILL, on ? Theme.CYAN : Theme.EDGE);
-            float start = x[i] + (w[i] - textWidth(t, 16) - 21) / 2;
-            icon(t, start, 212, Theme.TEXT);
-            text(t, start + 21, 212, 16, Theme.TEXT);
-            click(x[i], 193, w[i], 37, () -> { tab = t; page = 0; selected = null; });
+            float h = 37 * sizeFactor(), y = 212 - h / 2;
+            if (on) glow(x[i], y, w[i], h, h / 2, Theme.accent());
+            box(x[i], y, w[i], h, h / 2, on ? Theme.active() : Theme.pill(), on ? Theme.specular() : Theme.edge());
+            float px = Math.min(16, 16 * (w[i] - 36) / textWidth(t, 16));
+            float start = x[i] + (w[i] - textWidth(t, px) - 21) / 2;
+            icon(t, start, 212, Theme.text());
+            text(t, start + 21, 212, px, Theme.text());
+            click(x[i], y, w[i], h, () -> { tab = t; page = 0; selected = null; });
         }
     }
 
     private void modules() {
-        box(142, 267, 395, 37, 8, Theme.PILL, getFocused() == search ? Theme.SPECULAR : Theme.EDGE);
+        box(142, 267, 395, 37, 8, Theme.pill(), getFocused() == search ? Theme.specular() : Theme.edge());
         String q = search.getValue();
-        text(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.FAINT : Theme.TEXT);
+        text(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text());
         click(142, 267, 395, 37, () -> setFocused(search));
         dropdown(552, 267, 190, "Addon: " + addon, List.of("All", "Glazed"), s -> addon = s);
 
@@ -83,101 +83,83 @@ final class HubScreen extends GlassScreen {
             .filter(m -> tab.equals("Favorites") ? m.fav : tab.equals("Addons") || m.tab.equals(tab))
             .filter(m -> m.name.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT)))
             .toList();
-        int pages = Math.max(1, (shown.size() + 14) / 15);
+        float f = sizeFactor(), pitch = 59 * f;
+        int perPage = (int) ((317 + 14 * f) / pitch) * 3;
+        int pages = Math.max(1, (shown.size() + perPage - 1) / perPage);
         page = Math.min(page, pages - 1);
-        for (int i = 0; i < Math.min(15, shown.size() - page * 15); i++)
-            card(shown.get(page * 15 + i), 142 + i % 3 * 205, 323 + i / 3 * 59);
-        if (shown.isEmpty()) centered("No modules here", 442, 420, 16, Theme.FAINT);
+        for (int i = 0; i < Math.min(perPage, shown.size() - page * perPage); i++)
+            card(shown.get(page * perPage + i), 142 + i % 3 * 205, 323 + i / 3 * pitch);
+        if (shown.isEmpty()) centered("No modules here", 442, 420, 16, Theme.faint());
         if (pages > 1) {
-            centered("Page " + (page + 1) + "/" + pages + "  ›", 442, 649, 14, Theme.DIM);
-            click(390, 638, 104, 22, () -> page = (page + 1) % pages);
+            centered("Page " + (page + 1) + "/" + pages + "  ›", 442, 653, 14, Theme.dim());
+            click(390, 642, 104, 22, () -> page = (page + 1) % pages);
         }
     }
 
     private void card(Mods.Mod m, float x, float y) {
+        float f = sizeFactor(), h = 45 * f, mid = y + h / 2;
         String lock = Mods.lockedBy(m);
         if (lock != null) {
-            box(x, y, 190, 53, 10, Theme.alpha(Theme.PILL, 0.35f), Theme.alpha(Theme.EDGE, 0.35f));
-            icon("Lock", x + 14, y + 27, Theme.FAINT);
-            text(m.name, x + 40, y + 18, 16, Theme.FAINT);
-            text("Locked by " + lock, x + 40, y + 37, 13, Theme.FAINT);
+            box(x, y, 190, h + 8 * f, 10, Theme.alpha(Theme.pill(), 0.35f), Theme.alpha(Theme.edge(), 0.35f));
+            icon("Lock", x + 14, mid + 4 * f, Theme.faint());
+            text(m.name, x + 40, y + 18 * f, 16, Theme.faint());
+            text("Locked by " + lock, x + 40, y + 38 * f, 13, Theme.faint());
             return;
         }
         boolean sel = m == selected;
-        if (sel) glow(x, y, 190, 45, 10, Theme.CYAN);
-        box(x, y, 190, 45, 10, sel ? Theme.ACTIVE : Theme.PILL, sel ? Theme.CYAN : Theme.EDGE);
-        if (m.fav) icon("Favorites", x + 14, y + 23, Theme.TEXT);
-        text(m.name, x + 40, y + 23, 16, Theme.TEXT);
-        toggle(x + 141, y + 13, m.on);
-        click(x, y, 190, 45, () -> m.on = !m.on, () -> { selected = m; binding = false; });
-    }
-
-    private void toggle(float x, float y, boolean on) {
-        box(x, y, 37, 20, 10, on ? Theme.alpha(Theme.CYAN, 0.85f) : Theme.PILL, on ? 0 : Theme.EDGE);
-        box(x + (on ? 20 : 3), y + 3, 14, 14, 7, Theme.TEXT, 0);
+        if (sel) glow(x, y, 190, h, 10, Theme.accent());
+        box(x, y, 190, h, 10, sel ? Theme.active() : Theme.pill(), sel ? Theme.specular() : Theme.edge());
+        if (m.fav) icon("Favorites", x + 14, mid, Theme.text());
+        float room = 190 - 37 * f - 56;
+        text(m.name, x + 40, mid, Math.min(16, 16 * room / textWidth(m.name, 16)), Theme.text());
+        toggle(m.name, x + 178 - 37 * f, mid - 10 * f, m.on);
+        click(x, y, 190, h, () -> m.on = !m.on, () -> { selected = m; binding = false; });
     }
 
     private void drawerPanel(Mods.Mod m) {
-        text(m.name + " Settings", 784, 282, 18, Theme.TEXT);
-        box(951, 270, 83, 24, 12, m.fav ? Theme.ACTIVE : Theme.PILL, Theme.EDGE);
-        icon("Favorites", 959, 282, Theme.TEXT);
-        text("Favorite", 978, 282, 13, Theme.TEXT);
+        text(m.name + " Settings", 784, 282, 18, Theme.text());
+        box(951, 270, 83, 24, 12, m.fav ? Theme.active() : Theme.pill(), Theme.edge());
+        icon("Favorites", 959, 282, Theme.text());
+        text("Favorite", 978, 282, 13, Theme.text());
         click(951, 270, 83, 24, () -> m.fav = !m.fav);
-        box(1069, 270, 77, 24, 12, Theme.PILL, Theme.EDGE);
-        centered("✕ Close", 1107, 282, 13, Theme.TEXT);
+        box(1069, 270, 77, 24, 12, Theme.pill(), Theme.edge());
+        centered("✕ Close", 1107, 282, 13, Theme.text());
         click(1069, 270, 77, 24, () -> { selected = null; binding = false; });
-        box(784, 310, 362, 1, 0, Theme.EDGE, 0);
+        box(784, 310, 362, 1, 0, Theme.edge(), 0);
 
-        text("Move Module To Tab:", 784, 337, 16, Theme.TEXT);
+        text("Move Module To Tab:", 784, 337, 16, Theme.text());
         dropdown(937, 322, 209, m.tab, List.of("Combat", "Movement", "Render", "World", "Player"), s -> m.tab = s);
-        box(784, 363, 362, 1, 0, Theme.EDGE, 0);
+        box(784, 363, 362, 1, 0, Theme.edge(), 0);
 
-        text("Target Mode:", 784, 390, 16, Theme.TEXT);
-        segments(377, m.mode, i -> m.mode = i, "Switch", "Multi", "Single");
-        text(String.format(Locale.ROOT, "Range: %.1f blocks", m.range), 784, 423, 16, Theme.TEXT);
-        slider(423, (m.range - 3) / 4f, f -> m.range = 3 + f * 4);
-        text(String.format(Locale.ROOT, "APS / Speed: %.1f", m.aps), 784, 456, 16, Theme.TEXT);
-        slider(456, (m.aps - 1) / 19f, f -> m.aps = 1 + f * 19);
-        text("Rotations:", 784, 489, 16, Theme.TEXT);
-        segments(476, m.rotation, i -> m.rotation = i, "Smooth", "Silent", "Instant");
+        text("Target Mode:", 784, 390, 16, Theme.text());
+        segments(941, 377, 205, m.mode, i -> m.mode = i, "Switch", "Multi", "Single");
+        text(String.format(Locale.ROOT, "Range: %.1f blocks", m.range), 784, 423, 16, Theme.text());
+        slider(941, 423, 205, (m.range - 3) / 4f, f -> m.range = 3 + f * 4);
+        text(String.format(Locale.ROOT, "APS / Speed: %.1f", m.aps), 784, 456, 16, Theme.text());
+        slider(941, 456, 205, (m.aps - 1) / 19f, f -> m.aps = 1 + f * 19);
+        text("Rotations:", 784, 489, 16, Theme.text());
+        segments(941, 474, 205, m.rotation, i -> m.rotation = i, "Smooth", "Silent", "Instant");
 
         row(522, "Target Players", m.players, () -> m.players = !m.players);
         row(555, "Target Monsters", m.monsters, () -> m.monsters = !m.monsters);
         row(588, "Through Walls", m.walls, () -> m.walls = !m.walls);
 
-        box(784, 615, 362, 32, 8, binding ? Theme.ACTIVE : Theme.PILL, Theme.EDGE);
-        centered(binding ? "Press a key (Esc clears)" : "Keybind: " + m.keyName, 965, 631, 16, Theme.TEXT);
+        box(784, 615, 362, 32, 8, binding ? Theme.active() : Theme.pill(), Theme.edge());
+        centered(binding ? "Press a key (Esc clears)" : "Keybind: " + m.keyName, 965, 631, 16, Theme.text());
         click(784, 615, 362, 32, () -> binding = true);
     }
 
     private void row(float cy, String label, boolean on, Runnable flip) {
-        text(label, 784, cy, 16, Theme.TEXT);
-        toggle(1109, cy - 10, on);
-        click(1109, cy - 10, 37, 20, flip);
-    }
-
-    private void segments(float y, int active, Consumer<Integer> pick, String... names) {
-        box(941, y, 205, 27, 8, Theme.PILL, Theme.EDGE);
-        for (int i = 0; i < names.length; i++) {
-            int index = i;
-            float x = 943 + i * 67;
-            if (i == active) box(x, y + 2, 67, 23, 6, Theme.ACTIVE, 0);
-            centered(names[i], x + 33.5f, y + 14, 14, i == active ? Theme.TEXT : Theme.DIM);
-            click(x, y, 67, 27, () -> pick.accept(index));
-        }
-    }
-
-    private void slider(float cy, float f, Consumer<Float> set) {
-        box(941, cy - 3, 205, 6, 3, Theme.PILL, Theme.EDGE);
-        box(941, cy - 3, 205 * f, 6, 3, Theme.SPECULAR, 0);
-        box(933 + 205 * f, cy - 8, 16, 16, 8, Theme.TEXT, 0);
-        drag(933, cy - 10, 221, 20, x -> set.accept(Math.clamp((x - 941) / 205f, 0f, 1f)));
+        float f = sizeFactor();
+        text(label, 784, cy, 16, Theme.text());
+        toggle(label, 1146 - 37 * f, cy - 10 * f, on);
+        click(1146 - 37 * f, cy - 10 * f, 37 * f, 20 * f, flip);
     }
 
     private void dropdown(float x, float y, float w, String label, List<String> options, Consumer<String> pick) {
-        box(x, y, w, 31, 8, Theme.PILL, Theme.EDGE);
-        text(label, x + 11, y + 16, 16, Theme.TEXT);
-        text("▾", x + w - 20, y + 16, 16, Theme.DIM);
+        box(x, y, w, 31, 8, Theme.pill(), Theme.edge());
+        text(label, x + 11, y + 16, 16, Theme.text());
+        text("▾", x + w - 20, y + 16, 16, Theme.dim());
         click(x, y, w, 31, () -> popup = new Popup(x, y + 35, w, options, pick));
     }
 
@@ -185,21 +167,26 @@ final class HubScreen extends GlassScreen {
         g.nextStratum();
         blockBelow();
         click(0, 0, 1288, 724, () -> popup = null);
-        box(p.x, p.y, p.w, p.options.size() * 28 + 8, 8, Theme.POPUP, Theme.EDGE);
+        box(p.x, p.y, p.w, p.options.size() * 28 + 8, 8, Theme.popup(), Theme.edge());
         for (int i = 0; i < p.options.size(); i++) {
             String o = p.options.get(i);
             float y = p.y + 4 + i * 28;
-            if (mx >= p.x && mx < p.x + p.w && my >= y && my < y + 28) box(p.x + 4, y, p.w - 8, 28, 6, Theme.ACTIVE, 0);
-            text(o, p.x + 12, y + 14, 15, Theme.TEXT);
+            if (mx >= p.x && mx < p.x + p.w && my >= y && my < y + 28) box(p.x + 4, y, p.w - 8, 28, 6, Theme.active(), 0);
+            text(o, p.x + 12, y + 14, 15, Theme.text());
             click(p.x, y, p.w, 28, () -> { p.pick.accept(o); popup = null; });
         }
     }
 
     private void settingsTab() {
-        text("Profile: " + Config.data.name, 142, 290, 18, Theme.TEXT);
-        box(142, 320, 220, 38, 19, Theme.PILL, Theme.EDGE);
-        centered("Run setup again", 252, 339, 16, Theme.TEXT);
-        click(142, 320, 220, 38, () -> minecraft.gui.setScreen(new SetupScreen()));
+        text("Profile: " + Config.data.name, 142, 290, 18, Theme.text());
+        text("Glass style: " + pretty(Config.data.glassStyle), 142, 322, 16, Theme.dim());
+        button(142, 350, 240, 38 * sizeFactor(), "Re-run Setup Wizard", false,
+            () -> minecraft.gui.setScreen(new SetupScreen()));
+    }
+
+    private static String pretty(Enum<?> value) {
+        String s = value.name().replace('_', ' ').toLowerCase(Locale.ROOT);
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     @Override
