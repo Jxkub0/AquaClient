@@ -5,6 +5,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Config {
@@ -22,9 +26,14 @@ public final class Config {
         public ButtonSize buttonSize = ButtonSize.NORMAL;
         public float cornerRounding = 12, blurDepth = 5, fontSize = 16, animationSpeed = 1;
 
+        public Set<String> favorites = new LinkedHashSet<>();
+        public Map<String, String> tabOverrides = new HashMap<>();
+
         /** Repairs missing or out-of-range values from a hand-edited file. */
         private void sanitize() {
             if (name == null) name = "";
+            if (favorites == null) favorites = new LinkedHashSet<>();
+            if (tabOverrides == null) tabOverrides = new HashMap<>();
             if (glassStyle == null) glassStyle = GlassStyle.LIQUID;
             if (themeMode == null) themeMode = ThemeMode.CLEAR;
             if (accent == null) accent = Accent.AQUA_MIX;

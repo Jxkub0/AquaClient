@@ -1,35 +1,70 @@
 package dev.aqua;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import meteordevelopment.meteorclient.gui.GuiThemes;
+import meteordevelopment.meteorclient.settings.BoolSetting;
+import meteordevelopment.meteorclient.settings.ColorSetting;
+import meteordevelopment.meteorclient.settings.DoubleSetting;
+import meteordevelopment.meteorclient.settings.EnumSetting;
+import meteordevelopment.meteorclient.settings.IntSetting;
+import meteordevelopment.meteorclient.settings.KeybindSetting;
+import meteordevelopment.meteorclient.settings.ProvidedStringSetting;
+import meteordevelopment.meteorclient.settings.Setting;
+import meteordevelopment.meteorclient.settings.SettingGroup;
+import meteordevelopment.meteorclient.settings.StringSetting;
+import meteordevelopment.meteorclient.systems.modules.Module;
+import meteordevelopment.meteorclient.utils.misc.Keybind;
+import meteordevelopment.meteorclient.utils.misc.input.KeyBinds;
+import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 final class HubScreen extends GlassScreen {
+    private static final int POPUP_ROWS = 10;
+    private static final float TOP = 370, BOTTOM = 612;
+
     private record Popup(float x, float y, float w, List<String> options, Consumer<String> pick) {}
+    private record Row(float height, Consumer<Float> draw) {}
 
     private String tab = "Combat", addon = "All";
-    private Mods.Mod selected;
+    private Module selected;
     private Popup popup;
-    private boolean binding;
+    private Keybind binding;
+    private Setting<?> bindingSetting;
+    private StringSetting editing;
     private float drawer;
-    private int page;
-    private EditBox search;
+    private int page, pages = 1, scroll, maxScroll, popupScroll;
+    private boolean ready;
+    private EditBox search, input;
 
     @Override
     protected void init() {
         String q = search == null ? "" : search.getValue();
         search = new EditBox(font, 0, 0, 1, 1, Component.literal("Search modules"));
+        search.setMaxLength(64);
         search.setValue(q);
         search.setResponder(s -> page = 0);
         addWidget(search);
+        input = new EditBox(font, 0, 0, 1, 1, Component.literal("Setting value"));
+        input.setMaxLength(256);
+        input.setResponder(s -> { if (editing != null) editing.set(s); });
+        addWidget(input);
     }
 
+    private void select(Module m) {
+        selected = m;
+        scroll = 0;
+        binding = null;
+        editing = null;
+    }
     @Override
     protected void draw() {
+        ready = true;
         drawer = approach(drawer, selected == null ? 0 : 1);
 
         orb(230, 260, 230, Theme.orbA());
@@ -57,8 +92,8 @@ final class HubScreen extends GlassScreen {
     private void tabs() {
         float[] x = {142, 278, 406, 554, 676, 789, 903, 1029};
         float[] w = {124, 116, 135, 109, 100, 101, 113, 117};
-        for (int i = 0; i < Mods.TABS.length; i++) {
-            String t = Mods.TABS[i];
+        for (int i = 0; i < Bridge.TABS.length; i++) {
+            String t = Bridge.TABS[i];
             boolean on = t.equals(tab);
             float h = 37 * sizeFactor(), y = 212 - h / 2;
             if (on) glow(x[i], y, w[i], h, h / 2, Theme.accent());
@@ -67,7 +102,7 @@ final class HubScreen extends GlassScreen {
             float start = x[i] + (w[i] - textWidth(t, px) - 21) / 2;
             icon(t, start, 212, Theme.text());
             text(t, start + 21, 212, px, Theme.text());
-            click(x[i], y, w[i], h, () -> { tab = t; page = 0; selected = null; });
+            click(x[i], y, w[i], h, () -> { tab = t; page = 0; select(null); });
         }
     }
 
@@ -75,17 +110,13 @@ final class HubScreen extends GlassScreen {
         box(142, 267, 395, 37, 8, Theme.pill(), getFocused() == search ? Theme.specular() : Theme.edge());
         String q = search.getValue();
         text(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text());
-        click(142, 267, 395, 37, () -> setFocused(search));
-        dropdown(552, 267, 190, "Addon: " + addon, List.of("All", "Glazed"), s -> addon = s);
+        click(142, 267, 395, 37, () -> { editing = null; setFocused(search); });
+        dropdown(552, 267, 190, "Addon: " + addon, Bridge.addons(), v -> { addon = v; page = 0; });
 
-        // Placeholder: every module counts as "Glazed", so the filter is visual for now.
-        List<Mods.Mod> shown = Mods.ALL.stream()
-            .filter(m -> tab.equals("Favorites") ? m.fav : tab.equals("Addons") || m.tab.equals(tab))
-            .filter(m -> m.name.toLowerCase(Locale.ROOT).contains(q.toLowerCase(Locale.ROOT)))
-            .toList();
+        List<Module> shown = Bridge.find(tab, addon, q);
         float f = sizeFactor(), pitch = 59 * f;
         int perPage = (int) ((317 + 14 * f) / pitch) * 3;
-        int pages = Math.max(1, (shown.size() + perPage - 1) / perPage);
+        pages = Math.max(1, (shown.size() + perPage - 1) / perPage);
         page = Math.min(page, pages - 1);
         for (int i = 0; i < Math.min(perPage, shown.size() - page * perPage); i++)
             card(shown.get(page * perPage + i), 142 + i % 3 * 205, 323 + i / 3 * pitch);
@@ -96,83 +127,219 @@ final class HubScreen extends GlassScreen {
         }
     }
 
-    private void card(Mods.Mod m, float x, float y) {
+    private void card(Module m, float x, float y) {
         float f = sizeFactor(), h = 45 * f, mid = y + h / 2;
-        String lock = Mods.lockedBy(m);
-        if (lock != null) {
+        Module blocker = Conflicts.blocker(m);
+        if (blocker != null) {
             box(x, y, 190, h + 8 * f, 10, Theme.alpha(Theme.pill(), 0.35f), Theme.alpha(Theme.edge(), 0.35f));
             icon("Lock", x + 14, mid + 4 * f, Theme.faint());
-            text(m.name, x + 40, y + 18 * f, 16, Theme.faint());
-            text("Locked by " + lock, x + 40, y + 38 * f, 13, Theme.faint());
+            line(m.title, x + 40, y + 18 * f, 16, Theme.faint(), 142);
+            line("Locked by " + blocker.title, x + 40, y + 38 * f, 13, Theme.faint(), 142);
+            click(x, y, 190, h + 8 * f, () -> {}, () -> select(m));
             return;
         }
-        boolean sel = m == selected;
-        if (sel) glow(x, y, 190, h, 10, Theme.accent());
-        box(x, y, 190, h, 10, sel ? Theme.active() : Theme.pill(), sel ? Theme.specular() : Theme.edge());
-        if (m.fav) icon("Favorites", x + 14, mid, Theme.text());
-        float room = 190 - 37 * f - 56;
-        text(m.name, x + 40, mid, Math.min(16, 16 * room / textWidth(m.name, 16)), Theme.text());
-        toggle(m.name, x + 178 - 37 * f, mid - 10 * f, m.on);
-        click(x, y, 190, h, () -> m.on = !m.on, () -> { selected = m; binding = false; });
+        boolean on = m.isActive(), sel = m == selected;
+        if (on || sel) glow(x, y, 190, h, 10, Theme.accent());
+        box(x, y, 190, h, 10, sel || on ? Theme.active() : Theme.pill(), sel || on ? Theme.specular() : Theme.edge());
+        boolean fav = Config.data.favorites.contains(m.name);
+        if (fav) icon("Favorites", x + 14, mid, Theme.text());
+        float left = fav ? 40 : 14;
+        line(m.title, x + left, mid, 16, Theme.text(), 178 - 37 * f - left - 6);
+        toggle(m.name, x + 178 - 37 * f, mid - 10 * f, on);
+        click(x, y, 190, h, m::toggle, () -> select(m));
     }
 
-    private void drawerPanel(Mods.Mod m) {
-        text(m.name + " Settings", 784, 282, 18, Theme.text());
-        box(951, 270, 83, 24, 12, m.fav ? Theme.active() : Theme.pill(), Theme.edge());
+    /** Left-aligned text, shrunk if wider than max. */
+    private void line(String s, float x, float cy, float px, int color, float max) {
+        float width = textWidth(s, px);
+        text(s, x, cy, width > max ? px * max / width : px, color);
+    }
+
+    private void drawerPanel(Module m) {
+        line(m.title, 784, 282, 18, Theme.text(), 155);
+        boolean fav = Config.data.favorites.contains(m.name);
+        box(951, 270, 83, 24, 12, fav ? Theme.active() : Theme.pill(), fav ? Theme.specular() : Theme.edge());
         icon("Favorites", 959, 282, Theme.text());
         text("Favorite", 978, 282, 13, Theme.text());
-        click(951, 270, 83, 24, () -> m.fav = !m.fav);
+        click(951, 270, 83, 24, () -> {
+            if (!Config.data.favorites.remove(m.name)) Config.data.favorites.add(m.name);
+            Config.save();
+        });
         box(1069, 270, 77, 24, 12, Theme.pill(), Theme.edge());
         centered("✕ Close", 1107, 282, 13, Theme.text());
-        click(1069, 270, 77, 24, () -> { selected = null; binding = false; });
+        click(1069, 270, 77, 24, () -> select(null));
         box(784, 310, 362, 1, 0, Theme.edge(), 0);
 
         text("Move Module To Tab:", 784, 337, 16, Theme.text());
-        dropdown(937, 322, 209, m.tab, List.of("Combat", "Movement", "Render", "World", "Player"), s -> m.tab = s);
+        dropdown(937, 322, 209, Config.data.tabOverrides.getOrDefault(m.name, "Default"), Bridge.MOVABLE, v -> {
+            if (v.equals("Default")) Config.data.tabOverrides.remove(m.name);
+            else Config.data.tabOverrides.put(m.name, v);
+            Config.save();
+        });
         box(784, 363, 362, 1, 0, Theme.edge(), 0);
-
-        text("Target Mode:", 784, 390, 16, Theme.text());
-        segments(941, 377, 205, m.mode, i -> m.mode = i, "Switch", "Multi", "Single");
-        text(String.format(Locale.ROOT, "Range: %.1f blocks", m.range), 784, 423, 16, Theme.text());
-        slider(941, 423, 205, (m.range - 3) / 4f, f -> m.range = 3 + f * 4);
-        text(String.format(Locale.ROOT, "APS / Speed: %.1f", m.aps), 784, 456, 16, Theme.text());
-        slider(941, 456, 205, (m.aps - 1) / 19f, f -> m.aps = 1 + f * 19);
-        text("Rotations:", 784, 489, 16, Theme.text());
-        segments(941, 474, 205, m.rotation, i -> m.rotation = i, "Smooth", "Silent", "Instant");
-
-        row(522, "Target Players", m.players, () -> m.players = !m.players);
-        row(555, "Target Monsters", m.monsters, () -> m.monsters = !m.monsters);
-        row(588, "Through Walls", m.walls, () -> m.walls = !m.walls);
-
-        box(784, 615, 362, 32, 8, binding ? Theme.active() : Theme.pill(), Theme.edge());
-        centered(binding ? "Press a key (Esc clears)" : "Keybind: " + m.keyName, 965, 631, 16, Theme.text());
-        click(784, 615, 362, 32, () -> binding = true);
+        settingRows(m);
+        keyButton(784, 620, 362, "Keybind: ", m.keybind, null);
     }
 
-    private void row(float cy, String label, boolean on, Runnable flip) {
-        float f = sizeFactor();
-        text(label, 784, cy, 16, Theme.text());
-        toggle(label, 1146 - 37 * f, cy - 10 * f, on);
-        click(1146 - 37 * f, cy - 10 * f, 37 * f, 20 * f, flip);
+    private void settingRows(Module m) {
+        List<Row> rows = new ArrayList<>();
+        rows.add(new Row(26, cy -> line(m.description, 784, cy, 13, Theme.dim(), 362)));
+        for (SettingGroup group : m.settings) {
+            List<Row> visible = new ArrayList<>();
+            for (Setting<?> s : group) if (s.isVisible()) add(visible, s);
+            if (visible.isEmpty()) continue;
+            rows.add(new Row(28, cy -> text(group.name, 784, cy, 14, Theme.dim())));
+            rows.addAll(visible);
+        }
+        rows.add(new Row(36, cy -> button(784, cy - 15, 362, 30, "All settings in Meteor editor", false,
+            () -> minecraft.gui.setScreen(GuiThemes.get().moduleScreen(m)))));
+
+        // Scroll by whole rows; stop once the last row is visible.
+        float tail = 0;
+        maxScroll = rows.size() - 1;
+        while (maxScroll > 0 && tail + rows.get(maxScroll).height + rows.get(maxScroll - 1).height <= BOTTOM - TOP)
+            tail += rows.get(maxScroll--).height;
+        scroll = Math.clamp(scroll, 0, maxScroll);
+        float y = TOP;
+        for (int i = scroll; i < rows.size() && y + rows.get(i).height <= BOTTOM; i++) {
+            rows.get(i).draw.accept(y + rows.get(i).height / 2);
+            y += rows.get(i).height;
+        }
+        if (maxScroll > 0) box(1155, TOP + (BOTTOM - TOP - 40) * scroll / maxScroll, 4, 40, 2, Theme.active(), Theme.edge());
+    }
+
+    private void label(Setting<?> s, String value, float cy) {
+        line(value == null ? s.title : s.title + ": " + value, 784, cy, 15, Theme.text(), 148);
+    }
+
+    private void add(List<Row> rows, Setting<?> setting) {
+        if (setting instanceof BoolSetting s) {
+            rows.add(new Row(33, cy -> {
+                float f = sizeFactor();
+                label(s, null, cy);
+                toggle(s.module.name + "/" + s.name, 1146 - 37 * f, cy - 10 * f, s.get());
+                click(1146 - 37 * f, cy - 10 * f, 37 * f, 20 * f, () -> s.set(!s.get()));
+            }));
+        } else if (setting instanceof IntSetting s) {
+            rows.add(number(s, String.valueOf(s.get()), s.get(), s.sliderMin, s.sliderMax, s.noSlider,
+                v -> { int n = (int) Math.round(v); if (n != s.get()) s.set(n); }, 1));
+        } else if (setting instanceof DoubleSetting s) {
+            double unit = Math.pow(10, s.decimalPlaces);
+            rows.add(number(s, String.format(Locale.ROOT, "%." + Math.max(0, s.decimalPlaces) + "f", s.get()),
+                s.get(), s.sliderMin, s.sliderMax, s.noSlider,
+                v -> { double n = Math.round(v * unit) / unit; if (n != s.get()) s.set(n); }, 1 / unit));
+        } else if (setting instanceof EnumSetting<?> s) {
+            List<String> names = new ArrayList<>();
+            s.getSuggestions().forEach(names::add);
+            rows.add(choice(s, String.valueOf(s.get()), names, s::parse));
+        } else if (setting instanceof ProvidedStringSetting s) {
+            rows.add(choice(s, s.get(), List.of(s.supplier.get()), s::set));
+        } else if (setting instanceof StringSetting s) {
+            rows.add(new Row(33, cy -> {
+                label(s, null, cy);
+                box(941, cy - 14, 205, 28, 8, Theme.pill(), editing == s ? Theme.specular() : Theme.edge());
+                line(editing == s ? s.get() + "|" : s.get(), 950, cy, 14, Theme.text(), 188);
+                click(941, cy - 14, 205, 28, () -> {
+                    editing = null;
+                    input.setValue(s.get());
+                    editing = s;
+                    setFocused(input);
+                });
+            }));
+        } else if (setting instanceof KeybindSetting s) {
+            rows.add(new Row(33, cy -> {
+                label(s, null, cy);
+                keyButton(941, cy - 14, 205, "", s.get(), s);
+            }));
+        } else if (setting instanceof ColorSetting s) {
+            String[] channels = {"Red", "Green", "Blue", "Alpha"};
+            for (int i = 0; i < channels.length; i++) {
+                int channel = i;
+                rows.add(new Row(29, cy -> channel(s, channels[channel], channel, cy)));
+            }
+        } else {
+            // Lists, blocks, items and the like are edited in Meteor's own screen (button below).
+            rows.add(new Row(29, cy -> {
+                label(setting, null, cy);
+                text("Edit in Meteor ↓", 941, cy, 13, Theme.faint());
+            }));
+        }
+    }
+
+    private Row number(Setting<?> s, String shown, double value, double min, double max, boolean noSlider,
+                       Consumer<Double> set, double step) {
+        return new Row(33, cy -> {
+            label(s, shown, cy);
+            if (noSlider || max <= min) {
+                button(941, cy - 13, 60, 26, "−", false, () -> set.accept(value - step));
+                button(1086, cy - 13, 60, 26, "+", false, () -> set.accept(value + step));
+            } else {
+                float at = (float) Math.clamp((value - min) / (max - min), 0, 1);
+                slider(941, cy, 205, at, f -> set.accept(min + f * (max - min)));
+            }
+        });
+    }
+
+    private Row choice(Setting<?> s, String value, List<String> options, Consumer<String> pick) {
+        return new Row(33, cy -> {
+            label(s, null, cy);
+            dropdown(941, cy - 15, 205, value, options, pick);
+        });
+    }
+
+    private void channel(ColorSetting s, String name, int channel, float cy) {
+        SettingColor color = s.get();
+        int[] values = {color.r, color.g, color.b, color.a};
+        line(s.title + " " + name + ": " + values[channel], 784, cy, 14, Theme.text(), 148);
+        slider(941, cy, 205, values[channel] / 255f, f -> {
+            SettingColor next = new SettingColor(s.get());
+            int v = Math.round(f * 255);
+            switch (channel) {
+                case 0 -> next.r = v;
+                case 1 -> next.g = v;
+                case 2 -> next.b = v;
+                default -> next.a = v;
+            }
+            s.set(next);
+        });
+    }
+
+    private void keyButton(float x, float y, float w, String prefix, Keybind bind, Setting<?> owner) {
+        boolean waiting = binding == bind;
+        box(x, y, w, 28, 8, waiting ? Theme.active() : Theme.pill(), waiting ? Theme.specular() : Theme.edge());
+        fitted(waiting ? "Press a key (Esc clears)" : prefix + (bind.isSet() ? bind.toString() : "None"),
+            x + w / 2, y + 14, 14, Theme.text(), w - 12);
+        click(x, y, w, 28, () -> {
+            editing = null;
+            setFocused(null);
+            binding = bind;
+            bindingSetting = owner;
+        });
     }
 
     private void dropdown(float x, float y, float w, String label, List<String> options, Consumer<String> pick) {
-        box(x, y, w, 31, 8, Theme.pill(), Theme.edge());
-        text(label, x + 11, y + 16, 16, Theme.text());
-        text("▾", x + w - 20, y + 16, 16, Theme.dim());
-        click(x, y, w, 31, () -> popup = new Popup(x, y + 35, w, options, pick));
+        box(x, y, w, 30, 8, Theme.pill(), Theme.edge());
+        line(label, x + 11, y + 15, 15, Theme.text(), w - 34);
+        text("▾", x + w - 20, y + 15, 16, Theme.dim());
+        click(x, y, w, 30, () -> {
+            popupScroll = 0;
+            popup = new Popup(x, y + 34, w, options, pick);
+        });
     }
 
     private void drawPopup(Popup p) {
         g.nextStratum();
         blockBelow();
         click(0, 0, 1288, 724, () -> popup = null);
-        box(p.x, p.y, p.w, p.options.size() * 28 + 8, 8, Theme.popup(), Theme.edge());
-        for (int i = 0; i < p.options.size(); i++) {
-            String o = p.options.get(i);
-            float y = p.y + 4 + i * 28;
-            if (mx >= p.x && mx < p.x + p.w && my >= y && my < y + 28) box(p.x + 4, y, p.w - 8, 28, 6, Theme.active(), 0);
-            text(o, p.x + 12, y + 14, 15, Theme.text());
+        int count = Math.min(POPUP_ROWS, p.options.size());
+        popupScroll = Math.clamp(popupScroll, 0, p.options.size() - count);
+        float height = count * 28 + 8, top = Math.min(p.y, 716 - height);
+        box(p.x, top, p.w, height, 8, Theme.popup(), Theme.edge());
+        for (int i = 0; i < count; i++) {
+            String o = p.options.get(popupScroll + i);
+            float y = top + 4 + i * 28;
+            if (hovered(p.x, y, p.w, 28)) box(p.x + 4, y, p.w - 8, 28, 6, Theme.active(), 0);
+            line(o, p.x + 12, y + 14, 15, Theme.text(), p.w - 24);
             click(p.x, y, p.w, 28, () -> { p.pick.accept(o); popup = null; });
         }
     }
@@ -190,14 +357,30 @@ final class HubScreen extends GlassScreen {
     }
 
     @Override
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        int step = vertical > 0 ? -1 : vertical < 0 ? 1 : 0;
+        if (popup != null) popupScroll += step;
+        else if (mx > 763 && selected != null) scroll = Math.clamp(scroll + step, 0, maxScroll);
+        else page = Math.clamp(page + step, 0, pages - 1);
+        return true;
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent e) {
-        if (binding && selected != null) {
-            selected.keyName = e.key() == InputConstants.KEY_ESCAPE ? "None"
-                : InputConstants.getKey(e).getDisplayName().getString();
-            binding = false;
+        if (binding != null) {
+            if (e.key() == InputConstants.KEY_ESCAPE) binding.set(Keybind.none());
+            else binding.set(true, e.key(), 0);
+            if (bindingSetting != null) bindingSetting.onChanged();
+            binding = null;
             return true;
         }
-        if (e.key() == InputConstants.KEY_RSHIFT) { onClose(); return true; }
+        if (editing != null && (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_ESCAPE)) {
+            editing = null;
+            setFocused(null);
+            return true;
+        }
+        // Meteor opens us on key press and the same event then reaches this screen: wait for a frame.
+        if (ready && editing == null && KeyBinds.OPEN_GUI.matches(e)) { onClose(); return true; }
         return super.keyPressed(e);
     }
 }
