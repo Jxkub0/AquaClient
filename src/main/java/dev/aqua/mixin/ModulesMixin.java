@@ -13,13 +13,16 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.aqua.Conflicts;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import net.minecraft.nbt.CompoundTag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Applies the conflict locks to keybinds. Only the key press handler is hooked, not Module.toggle itself:
- * loading a config or a module switching itself off must keep working.
+ * Applies the conflict locks to keybinds and to Meteor's own profiles. For binds only the key press handler is
+ * hooked, not Module.toggle itself: loading a config or a module switching itself off must keep working.
  * require = 0: a Meteor update that renames this private method must not stop the game from starting.
  */
 @Mixin(value = Modules.class, remap = false)
@@ -42,5 +45,12 @@ public abstract class ModulesMixin {
     private void aqua$muteDenied(Module module, Operation<Void> send) {
         if (!aqua$denied) send.call(module);
         aqua$denied = false;
+    }
+
+    /** Also runs when the game starts, which Conflicts tells apart. */
+    @Inject(method = "fromTag(Lnet/minecraft/nbt/CompoundTag;)Lmeteordevelopment/meteorclient/systems/modules/Modules;",
+        at = @At("HEAD"), require = 0)
+    private void aqua$lockProfile(CompoundTag tag, CallbackInfoReturnable<Modules> cir) {
+        Conflicts.lockProfile(tag);
     }
 }

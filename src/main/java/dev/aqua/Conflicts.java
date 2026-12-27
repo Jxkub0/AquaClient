@@ -17,10 +17,12 @@ import java.util.Map;
 import java.util.Set;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * While a "blocker" module is active, the modules it locks cannot be toggled from a menu or a keybind, nor
- * switched on by the .toggle command or a profile.
+ * switched on by the .toggle and .swarm commands or by a profile, ours or Meteor's.
  */
 public final class Conflicts {
     private static final Map<String, Set<String>> LOCKS = new LinkedHashMap<>();
@@ -28,6 +30,8 @@ public final class Conflicts {
     static {
         register("kill-aura", "offhand", "aura");
     }
+
+    private static boolean profileLoading;
 
     private Conflicts() {}
 
@@ -94,6 +98,33 @@ public final class Conflicts {
             }
         }
         return refused;
+    }
+
+    /** Runs the module part of a Meteor profile load with the locks applied to it. */
+    public static void loadProfile(Runnable load) {
+        profileLoading = true;
+        try {
+            load.run();
+        } finally {
+            profileLoading = false;
+        }
+    }
+
+    /**
+     * Marks the locked modules in saved module data as off before Meteor reads it. Meteor switches everything off
+     * first, so only the modules in the data matter. Restoring the last session is not a profile and stays as is.
+     */
+    public static void lockProfile(CompoundTag data) {
+        if (!profileLoading) return;
+        Map<Module, CompoundTag> wanted = new LinkedHashMap<>();
+        for (Tag entry : data.getListOrEmpty("modules")) {
+            if (!(entry instanceof CompoundTag saved) || !saved.getBooleanOr("active", false)) continue;
+            Module module = Modules.get().get(saved.getStringOr("name", ""));
+            if (module != null) wanted.put(module, saved);
+        }
+        Map<Module, Module> refused = refused(wanted.keySet(), List.of());
+        for (Module m : refused.keySet()) wanted.get(m).putBoolean("active", false);
+        tellSkipped(refused);
     }
 
     static void tellSkipped(Map<Module, Module> refused) {
