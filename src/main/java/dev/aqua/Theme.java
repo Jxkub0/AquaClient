@@ -9,7 +9,7 @@ package dev.aqua;
 
 /** ARGB tokens, derived live from the config. */
 final class Theme {
-    static final int WHITE = 0xFFFFFFFF, CHECK = 0xFF5BE37D;
+    static final int WHITE = 0xFFFFFFFF, CHECK = 0xFF5BE37D, WARN = 0xFFFF8A80;
 
     static boolean liquid() { return Config.data.glassStyle == Config.GlassStyle.LIQUID; }
     private static boolean light() { return Config.data.themeMode == Config.ThemeMode.LIGHT; }
@@ -62,6 +62,16 @@ final class Theme {
 
     private static int mix(int a, int b) {
         return 0xFF000000 | (((a & 0xFEFEFE) >>> 1) + ((b & 0xFEFEFE) >>> 1));
+    }
+
+    /** From a (t = 0) to b (t = 1), channel by channel. */
+    static int blend(int a, int b, float t) {
+        int out = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            int from = a >>> shift & 0xFF, to = b >>> shift & 0xFF;
+            out |= Math.round(from + (to - from) * Math.clamp(t, 0f, 1f)) << shift;
+        }
+        return out;
     }
 
     static int alpha(int color, float a) {

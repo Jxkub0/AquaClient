@@ -232,6 +232,7 @@ final class AddonStore {
         Progress old = progress.get(a.key);
         if (old != null && old.stage != Stage.FAILED) return;
         progress.put(a.key, new Progress(Stage.DOWNLOADING, 0, 0));
+        Toasts.push("addon/" + a.key, "Downloading " + a.name, Toasts.Kind.INFO);
         IO.execute(() -> {
             Path tmp = null;
             try {
@@ -252,9 +253,11 @@ final class AddonStore {
                 progress.remove(a.key);
                 notice = a.name + " downloaded"
                     + (expected == null ? " (no checksum available)" : " (checksum OK)");
+                Toasts.push("addon/" + a.key, a.name + " downloaded • restart to load", Toasts.Kind.GOOD);
             } catch (IOException | RuntimeException e) {
                 progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
                 notice = a.name + ": " + e.getMessage();
+                Toasts.push("addon/" + a.key, a.name + " failed: " + e.getMessage(), Toasts.Kind.BAD);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {

@@ -62,6 +62,7 @@ final class HudOverlay {
         // Chat leaves the game visible; every other screen hides the HUD. The editor draws its own copy.
         if (screen != null && !(screen instanceof ChatScreen)) return;
         if (mc.player == null || mc.gui.hud.isHidden() || mc.debugEntries.isOverlayVisible()) return;
+        Toasts.draw(graphics, false);
 
         float width = graphics.guiWidth(), height = graphics.guiHeight();
         float scale = Math.min(width / 1288f, height / 724f);

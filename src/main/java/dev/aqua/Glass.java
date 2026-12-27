@@ -21,8 +21,21 @@ final class Glass {
 
     /** Set by the owner at the start of every frame. */
     GuiGraphicsExtractor g;
+    /** Fades everything drawn through this painter. */
+    float alpha = 1;
 
-    private void span(int x1, int y, int x2, int color) { if (x2 > x1) g.fill(x1, y, x2, y + 1, color); }
+    /** Eases current towards target; the same curve at any frame rate, scaled by the Animation Speed setting. */
+    static float ease(float current, float target, float ms) {
+        float next = target + (current - target) * (float) Math.exp(-ms * Config.data.animationSpeed / 80);
+        return Math.abs(target - next) < 0.002f ? target : next;
+    }
+
+    void fill(int x1, int y1, int x2, int y2, int color) {
+        int c = alpha < 1 ? Theme.alpha(color, alpha) : color;
+        if (c >>> 24 != 0) g.fill(x1, y1, x2, y2, c);
+    }
+
+    private void span(int x1, int y, int x2, int color) { if (x2 > x1) fill(x1, y, x2, y + 1, color); }
 
     /** Rounded rect with anti-aliased corners and optional 1px border (specular on top). */
     void box(float x, float y, float w, float h, float r, int fill, int edge) { box(x, y, w, h, r, fill, edge, 2); }
@@ -38,11 +51,11 @@ final class Glass {
         for (int row = 0; row < high; row++) {
             if (row == straight && high - straight > row) {
                 int y1 = top + row, y2 = top + high - straight;
-                if (edge == 0) g.fill(left, y1, left + wide, y2, fill);
+                if (edge == 0) fill(left, y1, left + wide, y2, fill);
                 else {
-                    g.fill(left, y1, left + res, y2, edge);
-                    g.fill(left + res, y1, left + wide - res, y2, fill);
-                    g.fill(left + wide - res, y1, left + wide, y2, edge);
+                    fill(left, y1, left + res, y2, edge);
+                    fill(left + res, y1, left + wide - res, y2, fill);
+                    fill(left + wide - res, y1, left + wide, y2, edge);
                 }
                 row = high - straight - 1;
                 continue;
@@ -80,7 +93,7 @@ final class Glass {
             float r = radius * layer / 8;
             for (float dy = -r; dy < r; dy += 4) {
                 float mid = dy + 2, half = (float) Math.sqrt(Math.max(0, r * r - mid * mid));
-                g.fill(Math.round(cx - half), Math.round(cy + dy), Math.round(cx + half),
+                fill(Math.round(cx - half), Math.round(cy + dy), Math.round(cx + half),
                     Math.round(cy + dy + 4), Theme.alpha(color, 0.035f));
             }
         }
@@ -92,11 +105,13 @@ final class Glass {
 
     /** px = font size; cy = vertical centre. */
     void text(String s, float x, float cy, float px, int color) {
+        int c = alpha < 1 ? Theme.alpha(color, alpha) : color;
+        if (c >>> 24 == 0) return;
         float k = px * Config.data.fontSize / 176f;
         g.pose().pushMatrix();
         g.pose().translate(x, cy - 4.5f * k);
         g.pose().scale(k, k);
-        g.text(Minecraft.getInstance().font, ui(s), 0, 0, color, false);
+        g.text(Minecraft.getInstance().font, ui(s), 0, 0, c, false);
         g.pose().popMatrix();
     }
 

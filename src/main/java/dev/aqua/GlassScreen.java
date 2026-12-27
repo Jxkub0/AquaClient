@@ -7,6 +7,7 @@
  */
 package dev.aqua;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,10 +30,14 @@ abstract class GlassScreen extends Screen {
     protected final Glass glass = new Glass();
     protected GuiGraphicsExtractor g;
     protected float mx, my;
-    private long last = System.currentTimeMillis();
+    private long last = System.nanoTime();
     private float frameMs;
     private Integer vanillaBlur;
     private final Map<String, Float> knobs = new HashMap<>();
+    /** Open/close progress 0..1. Screens that do not animate start fully open. */
+    private float opened = 1;
+    private boolean closing;
+    private int closingTicks;
 
     GlassScreen() { super(Component.literal("Aqua Client")); }
 
@@ -42,28 +47,52 @@ abstract class GlassScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         g = graphics;
         glass.g = graphics;
-        scale = Math.min(width / 1288f, height / 724f);
+        long now = System.nanoTime();
+        // Capped, so a hitch does not skip an animation.
+        frameMs = Math.min(100, (now - last) / 1e6f);
+        last = now;
+        opened = Math.clamp(opened + (closing ? -1 : 1) * frameMs * Config.data.animationSpeed / 180f, 0f, 1f);
+        float left = 1 - opened, open = 1 - left * left * left;
+        glass.alpha = open;
+        // Growing the canvas itself keeps the mouse lined up with what is on screen.
+        scale = Math.min(width / 1288f, height / 724f) * (0.92f + 0.08f * open);
         ox = (width - 1288 * scale) / 2;
         oy = (height - 724 * scale) / 2;
         mx = (mouseX - ox) / scale;
         my = (mouseY - oy) / scale;
         hits.clear();
-        long now = System.currentTimeMillis();
-        frameMs = now - last;
-        last = now;
-        applyBlur();
+        applyBlur(open);
         g.pose().pushMatrix();
         g.pose().translate(ox, oy);
         g.pose().scale(scale, scale);
         draw();
         g.pose().popMatrix();
+        glass.alpha = 1;
+        Toasts.draw(graphics, true);
+    }
+
+    /** Call from the constructor to scale and fade in. */
+    protected void animateOpen() { opened = 0; }
+
+    protected boolean closing() { return closing; }
+
+    /** Plays the opening backwards, then calls finishClose. */
+    protected void animateClose() { closing = true; }
+
+    protected void finishClose() {}
+
+    @Override
+    public void tick() {
+        super.tick();
+        // The tick count covers a minimised window, which draws no frames.
+        if (closing && (opened <= 0 || ++closingTicks > 10)) finishClose();
     }
 
     /** Blur depth drives the vanilla menu blur while this screen is open. */
-    private void applyBlur() {
+    private void applyBlur(float open) {
         var option = minecraft.options.menuBackgroundBlurriness();
         if (vanillaBlur == null) vanillaBlur = option.get();
-        int wanted = Math.round(Config.data.blurDepth);
+        int wanted = Math.round(Config.data.blurDepth * open);
         if (option.get() != wanted) option.set(wanted);
     }
 
@@ -89,7 +118,18 @@ abstract class GlassScreen extends Screen {
 
     /** Eases current towards target at the configured animation speed. */
     protected float approach(float current, float target) {
-        return current + (target - current) * Math.min(1, frameMs * Config.data.animationSpeed / 80f);
+        return Glass.ease(current, target, frameMs);
+    }
+
+    /** A value remembered under key that eases towards target. It starts out at rest. */
+    protected float eased(String key, float target) {
+        float value = approach(knobs.getOrDefault(key, target), target);
+        knobs.put(key, value);
+        return value;
+    }
+
+    protected float hover(String key, float x, float y, float w, float h) {
+        return eased("hover/" + key, hovered(x, y, w, h) ? 1 : 0);
     }
 
     protected static float sizeFactor() {
@@ -109,16 +149,24 @@ abstract class GlassScreen extends Screen {
     protected void drag(float x, float y, float w, float h, Drag d, Runnable right) { hits.add(new Hit(x, y, w, h, null, right, d)); }
     /** Makes everything drawn so far unclickable (used under popups). */
     protected void blockBelow() { hits.clear(); }
+    /** Draws something that is on its way out and must not react any more. */
+    protected void inert(Runnable drawing) {
+        int before = hits.size();
+        drawing.run();
+        hits.subList(before, hits.size()).clear();
+    }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
+        if (closing) return true;
         float x = (float) (e.x() - ox) / scale, y = (float) (e.y() - oy) / scale;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (x < h.x || y < h.y || x >= h.x + h.w || y >= h.y + h.h) continue;
-            if (h.drag != null && e.button() == 0) { dragging = h.drag; dragging.to(x, y); }
+            if (h.drag != null && e.button() == InputConstants.MOUSE_BUTTON_LEFT) { dragging = h.drag; dragging.to(x, y); }
             else {
-                Runnable r = e.button() == 0 ? h.left : h.right;
+                Runnable r = e.button() == InputConstants.MOUSE_BUTTON_LEFT ? h.left
+                    : e.button() == InputConstants.MOUSE_BUTTON_RIGHT ? h.right : null;
                 if (r != null) r.run();
             }
             return true;
@@ -155,17 +203,19 @@ abstract class GlassScreen extends Screen {
     }
 
     protected void button(float x, float y, float w, float h, String label, boolean selected, Runnable action) {
+        float lit = selected ? 1 : hover(x + "," + y, x, y, w, h);
         if (selected) glow(x, y, w, h, h / 2, Theme.accent());
-        box(x, y, w, h, h / 2, selected || hovered(x, y, w, h) ? Theme.active() : Theme.pill(),
+        box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), lit),
             selected ? Theme.specular() : Theme.edge());
         centered(label, x + w / 2, y + h / 2, 15, Theme.text());
         click(x, y, w, h, action);
     }
 
     protected void toggle(String key, float x, float y, boolean on) {
-        float f = sizeFactor(), k = approach(knobs.getOrDefault(key, on ? 1f : 0f), on ? 1 : 0);
-        knobs.put(key, k);
-        box(x, y, 37 * f, 20 * f, 10, on ? Theme.alpha(Theme.accent(), 0.5f) : Theme.pill(), Theme.edge());
+        float f = sizeFactor(), k = eased(key, on ? 1 : 0);
+        float lit = hover("toggle/" + key, x, y, 37 * f, 20 * f);
+        box(x, y, 37 * f, 20 * f, 10, Theme.blend(Theme.blend(Theme.pill(), Theme.active(), lit),
+            Theme.alpha(Theme.accent(), 0.5f + 0.12f * lit), k), Theme.blend(Theme.edge(), Theme.specular(), lit));
         box(x + (3 + 17 * k) * f, y + 3 * f, 14 * f, 14 * f, 7, Theme.alpha(Theme.WHITE, 0.92f), 0);
     }
 
@@ -221,7 +271,7 @@ abstract class GlassScreen extends Screen {
         g.pose().scale(1.5f, 1.5f);
         for (int r = 0; r < rows.length; r++)
             for (int c = 0; c < rows[r].length(); c++)
-                if (rows[r].charAt(c) == '#') g.fill(c, r, c + 1, r + 1, color);
+                if (rows[r].charAt(c) == '#') glass.fill(c, r, c + 1, r + 1, color);
         g.pose().popMatrix();
     }
 }

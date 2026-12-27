@@ -64,13 +64,18 @@ final class ProfileStore {
         Config.io(() -> {
             try {
                 String message = work.run();
-                if (message != null) notice = message;
+                if (message != null) tell(message, Toasts.Kind.GOOD);
             } catch (IOException | RuntimeException e) {
                 System.err.println("[Aqua] profile " + action + " failed: " + e);
-                notice = "Could not " + action + " the profile (see log)";
+                tell("Could not " + action + " the profile (see log)", Toasts.Kind.BAD);
             }
             scan();
         });
+    }
+
+    private static void tell(String message, Toasts.Kind kind) {
+        notice = message;
+        Toasts.push("profile", (kind == Toasts.Kind.GOOD ? "Profile: " : "") + message, kind);
     }
 
     static void refresh() { run("list", () -> null); }
@@ -91,7 +96,7 @@ final class ProfileStore {
     static void load(String name) {
         run("load", () -> {
             JsonObject root = read(file(name));
-            Minecraft.getInstance().execute(() -> notice = apply(name, root));
+            Minecraft.getInstance().execute(() -> tell(apply(name, root), Toasts.Kind.GOOD));
             return null;
         });
     }
@@ -210,6 +215,7 @@ final class ProfileStore {
             System.err.println("[Aqua] profile settings skipped: " + e);
             failed++;
         }
+        Toasts.rebase();
         return "Loaded \"" + name + "\"" + (failed == 0 ? "" : " • " + failed + " item(s) skipped, see log");
     }
 }

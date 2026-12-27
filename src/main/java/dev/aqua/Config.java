@@ -73,6 +73,7 @@ public final class Config {
     public static final class Data {
         public String name = "";
         public boolean setupCompleted;
+        public boolean notifications = true;
         public GlassStyle glassStyle = GlassStyle.LIQUID;
         public ThemeMode themeMode = ThemeMode.CLEAR;
         public Accent accent = Accent.AQUA_MIX;
@@ -131,6 +132,8 @@ public final class Config {
         next.sanitize();
         next.name = data.name;
         next.setupCompleted = data.setupCompleted;
+        // Profiles saved before 1.0.7 have no say in this.
+        if (!json.getAsJsonObject().has("notifications")) next.notifications = data.notifications;
         data = next;
         save();
     }

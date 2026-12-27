@@ -29,6 +29,7 @@ import meteordevelopment.meteorclient.utils.misc.input.KeyBinds;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 final class HubScreen extends GlassScreen {
@@ -47,10 +48,20 @@ final class HubScreen extends GlassScreen {
     private float drawer;
     private int page, pages = 1, scroll, maxScroll, popupScroll;
     private boolean ready;
-    private EditBox search, input, addonSearch, profileName;
-    private boolean showProfiles;
+    private EditBox search, input, addonSearch, profileName, keySearch;
+    /** Settings sections: addons, profiles, keybinds. */
+    private int section;
+    /** The highlight sliding between the tab pills, NaN until first drawn. */
+    private float pillX = Float.NaN, pillW;
+    /** Fades the page in after a tab or section change. */
+    private float fade = 1;
+    /** What the drawer shows; outlives selected while it slides out. */
+    private Module drawn;
     private final AddonBrowser browser = new AddonBrowser();
     private final ProfilePanel profiles = new ProfilePanel();
+    private final KeybindPanel keybinds = new KeybindPanel();
+
+    HubScreen() { animateOpen(); }
 
     /** Where the HUD editor returns to. */
     static HubScreen settings() {
@@ -77,6 +88,11 @@ final class HubScreen extends GlassScreen {
         profileName.setMaxLength(ProfileStore.MAX_NAME);
         profileName.setValue(pn);
         addWidget(profileName);
+        String kq = keySearch == null ? "" : keySearch.getValue();
+        keySearch = new EditBox(font, 0, 0, 1, 1, Component.literal("Search keybinds"));
+        keySearch.setMaxLength(64);
+        keySearch.setValue(kq);
+        addWidget(keySearch);
         input = new EditBox(font, 0, 0, 1, 1, Component.literal("Setting value"));
         input.setMaxLength(256);
         input.setResponder(s -> { if (editing != null) editing.set(s); });
@@ -84,6 +100,9 @@ final class HubScreen extends GlassScreen {
     }
 
     private void select(Module m) {
+        // Another module slides in again from part way.
+        if (m != null && drawn != null && m != drawn) drawer = Math.min(drawer, 0.35f);
+        if (m != null) drawn = m;
         selected = m;
         scroll = 0;
         binding = null;
@@ -92,7 +111,9 @@ final class HubScreen extends GlassScreen {
     @Override
     protected void draw() {
         ready = true;
-        drawer = approach(drawer, selected == null ? 0 : 1);
+        drawer = tab.equals("Settings") ? 0 : approach(drawer, selected == null ? 0 : 1);
+        fade = approach(fade, 1);
+        float open = glass.alpha;
 
         orb(230, 260, 230, Theme.orbA());
         orb(1070, 560, 240, Theme.orbB());
@@ -101,16 +122,24 @@ final class HubScreen extends GlassScreen {
         tabs();
         box(119, 247, 1050, 1, 0, Theme.edge(), 0);
         if (!tab.equals("Settings")) box(763, 248, 1, 419, 0, Theme.edge(), 0);
-        if (tab.equals("Settings")) settingsTab(); else modules();
-
-        if (tab.equals("Settings")) drawer = 0;
-        else if (drawer < 0.5f) centered("Right-click a module to configure", 966, 458, 15, Theme.faint());
-        else if (selected != null) {
-            g.pose().pushMatrix();
-            g.pose().translate((1 - drawer) * 40, 0);
-            drawerPanel(selected);
-            g.pose().popMatrix();
+        glass.alpha = open * fade;
+        if (tab.equals("Settings")) settingsTab();
+        else {
+            modules();
+            if (drawer < 1) {
+                glass.alpha = open * (1 - drawer) * (1 - drawer);
+                centered("Right-click a module to configure", 966, 458, 15, Theme.faint());
+            }
+            if (drawer > 0 && drawn != null) {
+                glass.alpha = open * drawer;
+                g.pose().pushMatrix();
+                g.pose().translate((1 - drawer) * 40, 0);
+                if (selected != null) drawerPanel(selected);
+                else inert(() -> drawerPanel(drawn));
+                g.pose().popMatrix();
+            }
         }
+        glass.alpha = open;
         centered("UI Size: " + pretty(Config.data.buttonSize) + "  •  Theme: " + pretty(Config.data.themeMode)
             + "  •  Accent: " + pretty(Config.data.accent) + "  •  Right-Click to Configure",
             644, 696, 15, 0xCCFFFFFF);
@@ -120,17 +149,31 @@ final class HubScreen extends GlassScreen {
     private void tabs() {
         float[] x = {142, 278, 406, 554, 676, 789, 903, 1029};
         float[] w = {124, 116, 135, 109, 100, 101, 113, 117};
+        float h = 37 * sizeFactor(), y = 212 - h / 2;
+        for (int i = 0; i < Bridge.TABS.length; i++) {
+            boolean on = Bridge.TABS[i].equals(tab);
+            float lit = hover("tab/" + i, x[i], y, w[i], h);
+            box(x[i], y, w[i], h, h / 2, Theme.blend(Theme.pill(), Theme.active(), on ? 0 : lit * 0.6f), Theme.edge());
+            if (!on) continue;
+            pillX = Float.isNaN(pillX) ? x[i] : approach(pillX, x[i]);
+            pillW = pillW == 0 ? w[i] : approach(pillW, w[i]);
+        }
+        glow(pillX, y, pillW, h, h / 2, Theme.accent());
+        box(pillX, y, pillW, h, h / 2, Theme.active(), Theme.specular());
         for (int i = 0; i < Bridge.TABS.length; i++) {
             String t = Bridge.TABS[i];
-            boolean on = t.equals(tab);
-            float h = 37 * sizeFactor(), y = 212 - h / 2;
-            if (on) glow(x[i], y, w[i], h, h / 2, Theme.accent());
-            box(x[i], y, w[i], h, h / 2, on ? Theme.active() : Theme.pill(), on ? Theme.specular() : Theme.edge());
             float px = Math.min(16, 16 * (w[i] - 36) / textWidth(t, 16));
             float start = x[i] + (w[i] - textWidth(t, px) - 21) / 2;
             icon(t, start, 212, Theme.text());
             text(t, start + 21, 212, px, Theme.text());
-            click(x[i], y, w[i], h, () -> { tab = t; page = 0; select(null); setFocused(null); });
+            click(x[i], y, w[i], h, () -> {
+                if (!t.equals(tab)) fade = 0;
+                tab = t;
+                page = 0;
+                keybinds.leave();
+                select(null);
+                setFocused(null);
+            });
         }
     }
 
@@ -163,12 +206,15 @@ final class HubScreen extends GlassScreen {
             icon("Lock", x + 14, mid + 4 * f, Theme.faint());
             line(m.title, x + 40, y + 18 * f, 16, Theme.faint(), 142);
             line("Locked by " + blocker.title, x + 40, y + 38 * f, 13, Theme.faint(), 142);
-            click(x, y, 190, h + 8 * f, () -> {}, () -> select(m));
+            click(x, y, 190, h + 8 * f, () -> Toasts.push("lock/" + m.name, "Locked by " + blocker.title, Toasts.Kind.BAD),
+                () -> select(m));
             return;
         }
         boolean on = m.isActive(), sel = m == selected;
-        if (on || sel) glow(x, y, 190, h, 10, Theme.accent());
-        box(x, y, 190, h, 10, sel || on ? Theme.active() : Theme.pill(), sel || on ? Theme.specular() : Theme.edge());
+        float lit = eased("card/" + m.name, on || sel ? 1 : 0), over = hover("card/" + m.name, x, y, 190, h);
+        if (lit > 0) glow(x, y, 190, h, 10, Theme.alpha(Theme.accent(), lit));
+        box(x, y, 190, h, 10, Theme.blend(Theme.pill(), Theme.active(), Math.max(lit, over * 0.6f)),
+            Theme.blend(Theme.edge(), Theme.specular(), Math.max(lit, over * 0.5f)));
         boolean fav = Config.data.favorites.contains(m.name);
         if (fav) icon("Favorites", x + 14, mid, Theme.text());
         float left = fav ? 40 : 14;
@@ -329,15 +375,22 @@ final class HubScreen extends GlassScreen {
     private void keyButton(float x, float y, float w, String prefix, Keybind bind, Setting<?> owner) {
         boolean waiting = binding == bind;
         box(x, y, w, 28, 8, waiting ? Theme.active() : Theme.pill(), waiting ? Theme.specular() : Theme.edge());
-        fitted(waiting ? "Press a key (Esc clears)" : prefix + (bind.isSet() ? bind.toString() : "None"),
+        fitted(waiting ? "Press a key (Esc cancels, Del clears)" : prefix + (bind.isSet() ? bind.toString() : "None"),
             x + w / 2, y + 14, 14, Theme.text(), w - 12);
         click(x, y, w, 28, () -> {
-            editing = null;
-            setFocused(null);
-            binding = bind;
-            bindingSetting = owner;
+            bind(bind, owner);
         });
     }
+
+    /** The next key press goes to this keybind. */
+    void bind(Keybind bind, Setting<?> owner) {
+        editing = null;
+        setFocused(null);
+        binding = bind;
+        bindingSetting = owner;
+    }
+
+    boolean isBinding(Keybind bind) { return binding == bind; }
 
     private void dropdown(float x, float y, float w, String label, List<String> options, Consumer<String> pick) {
         box(x, y, w, 30, 8, Theme.pill(), Theme.edge());
@@ -367,16 +420,28 @@ final class HubScreen extends GlassScreen {
     }
 
     private void settingsTab() {
-        segments(142, 272 - 13.5f * sizeFactor(), 300, showProfiles ? 1 : 0, i -> {
-            showProfiles = i == 1;
+        float f = sizeFactor();
+        segments(142, 272 - 13.5f * f, 340, section, i -> {
+            if (i != section) fade = 0;
+            section = i;
+            keybinds.leave();
             setFocused(null);
-        }, "MeteorAddons", "Config Profiles");
-        line("User: " + Config.data.name, 460, 272, 16, Theme.dim(), 270);
+        }, "MeteorAddons", "Config Profiles", "Keybinds");
+        line("User: " + Config.data.name, 494, 272, 15, Theme.dim(), 104);
+        line("Notifications", 610, 272, 15, Theme.text(), 128 - 37 * f);
+        toggle("notifications", 742 - 37 * f, 272 - 10 * f, Config.data.notifications);
+        click(606, 256, 136, 32, () -> {
+            Config.data.notifications = !Config.data.notifications;
+            if (!Config.data.notifications) Toasts.clear();
+            Config.save();
+        });
         button(756, 256, 156, 32, "Edit HUD", false, () -> minecraft.gui.setScreen(new HudEditorScreen()));
         button(926, 256, 220, 32, "Re-run Setup Wizard", false, () -> minecraft.gui.setScreen(new SetupScreen()));
-        EditBox field = showProfiles ? profileName : addonSearch;
-        if (showProfiles) profiles.draw(this, profileName, getFocused() == profileName);
-        else browser.draw(this, addonSearch, getFocused() == addonSearch);
+        EditBox field = section == 0 ? addonSearch : section == 1 ? profileName : keySearch;
+        boolean focused = getFocused() == field;
+        if (section == 0) browser.draw(this, field, focused);
+        else if (section == 1) profiles.draw(this, field, focused);
+        else keybinds.draw(this, field, focused);
         click(142, 300, 600, 36, () -> setFocused(field));
     }
 
@@ -390,20 +455,39 @@ final class HubScreen extends GlassScreen {
         int step = vertical > 0 ? -1 : vertical < 0 ? 1 : 0;
         if (popup != null) popupScroll += step;
         else if (tab.equals("Settings")) {
-            if (showProfiles) profiles.scroll(step); else browser.scroll(step);
+            if (section == 0) browser.scroll(step);
+            else if (section == 1) profiles.scroll(step);
+            else keybinds.scroll(step);
         }
         else if (mx > 763 && selected != null) scroll = Math.clamp(scroll + step, 0, maxScroll);
         else page = Math.clamp(page + step, 0, pages - 1);
         return true;
     }
 
+    /** Escape and the menu key fade the menu out before the game takes over again. */
+    @Override
+    public void onClose() { animateClose(); }
+
+    @Override
+    protected void finishClose() { super.onClose(); }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
+        // Clicking anywhere else gives up on a pending rebind; a Rebind button then starts its own.
+        binding = null;
+        return super.mouseClicked(e, doubled);
+    }
+
     @Override
     public boolean keyPressed(KeyEvent e) {
+        if (closing()) return true;
         if (binding != null) {
-            if (e.key() == InputConstants.KEY_ESCAPE) binding.set(Keybind.none());
-            else binding.set(true, e.key(), 0);
-            if (bindingSetting != null) bindingSetting.onChanged();
+            Keybind target = binding;
             binding = null;
+            if (e.key() == InputConstants.KEY_ESCAPE) return true;
+            if (e.key() == InputConstants.KEY_BACKSPACE || e.key() == InputConstants.KEY_DELETE) target.reset();
+            else if (target.canBindTo(true, e.key(), 0)) target.set(true, e.key(), 0);
+            if (bindingSetting != null) bindingSetting.onChanged();
             return true;
         }
         if (editing != null && (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_ESCAPE)) {
@@ -411,9 +495,9 @@ final class HubScreen extends GlassScreen {
             setFocused(null);
             return true;
         }
-        if (getFocused() == profileName) {
+        if (getFocused() == profileName || getFocused() == keySearch) {
             // Right Shift types capitals here, so it must not close the menu.
-            if (e.key() == InputConstants.KEY_RETURN) { profiles.save(profileName); return true; }
+            if (getFocused() == profileName && e.key() == InputConstants.KEY_RETURN) { profiles.save(profileName); return true; }
             return super.keyPressed(e);
         }
         // Meteor opens us on key press and the same event then reaches this screen: wait for a frame.
