@@ -64,7 +64,7 @@ final class Toasts {
 
     /** A toast with the key of one still on screen takes its place instead of stacking. */
     static void push(String key, String text, Kind kind) {
-        if (Config.data.notifications) INBOX.add(new Toast(key, text, kind));
+        if (Config.data.notifications && !Panic.hidden()) INBOX.add(new Toast(key, text, kind));
     }
 
     static void clear() {

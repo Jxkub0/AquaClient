@@ -19,6 +19,7 @@ public class AquaClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        Panic.sync();
         HudOverlay.register();
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.flush());
         // First launch: show the wizard once over the title screen.

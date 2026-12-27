@@ -85,6 +85,9 @@ public final class Config {
         public String name = "";
         public boolean setupCompleted;
         public boolean notifications = true;
+        /** The key's name, or empty for none. */
+        public String panicKey = "";
+        public boolean hideHudOnPanic = true;
         public GlassStyle glassStyle = GlassStyle.LIQUID;
         public ThemeMode themeMode = ThemeMode.CLEAR;
         public Accent accent = Accent.AQUA_MIX;
@@ -99,6 +102,7 @@ public final class Config {
         private void sanitize() {
             name = name == null ? "" : name.strip();
             if (name.length() > MAX_NAME) name = name.substring(0, MAX_NAME).strip();
+            if (panicKey == null || Panic.parse(panicKey) == null) panicKey = "";
             if (favorites == null) favorites = new LinkedHashSet<>();
             if (tabOverrides == null) tabOverrides = new HashMap<>();
             favorites.removeIf(Objects::isNull);
@@ -183,7 +187,11 @@ public final class Config {
         next.setupCompleted = data.setupCompleted;
         // Profiles saved before 1.0.7 have no say in this.
         if (!settings.has("notifications")) next.notifications = data.notifications;
+        // Nor those from before 1.1.2 in these.
+        if (!settings.has("panicKey")) next.panicKey = data.panicKey;
+        if (!settings.has("hideHudOnPanic")) next.hideHudOnPanic = data.hideHudOnPanic;
         data = next;
+        Panic.sync();
         save();
     }
 

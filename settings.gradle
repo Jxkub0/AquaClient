@@ -9,3 +9,6 @@ pluginManagement {
 }
 
 rootProject.name = 'AquaClient'
+
+// The bundled OpSec mod: a separate GPL-3.0 project, see opsec/NOTICE.md.
+include 'opsec'

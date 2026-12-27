@@ -8,6 +8,7 @@
 package dev.aqua.mixin;
 
 import dev.aqua.AquaClient;
+import dev.aqua.Panic;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +23,8 @@ public abstract class GuiMixin {
         // Matched by name: no compile dependency on Meteor.
         if (screen != null && screen.getClass().getName().equals("meteordevelopment.meteorclient.gui.screens.ModulesScreen")) {
             ci.cancel();
+            // The panic key keeps the menu closed until it is pressed again.
+            if (Panic.hidden()) return;
             ((Gui) (Object) this).setScreen(AquaClient.screen());
         }
     }

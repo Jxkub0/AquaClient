@@ -3,7 +3,8 @@
 - **Repo:** `git@github.com:Jxkub0/AquaClient.git` (branch `main`).
 - **Design System (Strict):** Clear frosted "Liquid Glass" UI with 1px specular white inner borders, Inter font, subtle cyan/violet ambient glow orbs behind glass, and NO solid colored button fills (all buttons, pills, sliders, and dropdowns remain clear frosted glass).
 - **Top Branding:** Centered header reading `Aqua Client` with `[username] • 26.3` directly underneath (version number only, without the word "Minecraft").
-- **Config:** `config/aqua_client_config.json` (stores `setupCompleted`, glass style, theme mode, accent glow, button size, corner rounding, blur depth, font size, animation speed, favorites, custom tab overrides, and HUD layout).
+- **Config:** `config/aqua_client_config.json` (stores `setupCompleted`, glass style, theme mode, accent glow, button size, corner rounding, blur depth, font size, animation speed, favorites, custom tab overrides, HUD layout, `panicKey`, and `hideHudOnPanic`).
+- **AquaSec:** The settings UI of the bundled OpSec mod (`opsec/`, GPL-3.0-only, by Aurick; its settings live in `config/opsec.json`). Keep it a separate, unobfuscated nested mod with its licence and source, and talk to it only through Fabric Loader's object share (`AquaSec.java`, `AquaBridge.java`).
 - **Autonomous Workflow:**
   1. Inspect the repository directly and edit files in place.
   2. Bump the patch version (`v1.0.x` -> `v1.0.x+1`, rolling `v1.0.9` -> `v1.1.0`) in `gradle.properties` and `fabric.mod.json`.

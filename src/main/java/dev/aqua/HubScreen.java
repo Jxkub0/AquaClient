@@ -30,6 +30,7 @@ import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.meteorclient.utils.misc.input.KeyBinds;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -45,13 +46,14 @@ final class HubScreen extends GlassScreen {
     private Module selected;
     private Popup popup;
     private Keybind binding;
-    private Setting<?> bindingSetting;
+    /** Runs once a new key was picked or the old one cleared. */
+    private Runnable bound;
     private StringSetting editing;
     private float drawer;
     private int page, pages = 1, scroll, maxScroll, popupScroll;
     private boolean ready;
     private EditBox search, input, addonSearch, profileName, keySearch;
-    /** Settings sections: addons, profiles, keybinds. */
+    /** Settings sections: addons, profiles, keybinds, AquaSec. */
     private int section;
     /** The highlight sliding between the tab pills, NaN until first drawn. */
     private float pillX = Float.NaN, pillW;
@@ -62,6 +64,7 @@ final class HubScreen extends GlassScreen {
     private final AddonBrowser browser = new AddonBrowser();
     private final ProfilePanel profiles = new ProfilePanel();
     private final KeybindPanel keybinds = new KeybindPanel();
+    private final AquaSecPanel aquaSec = new AquaSecPanel();
 
     HubScreen() { animateOpen(); }
 
@@ -69,6 +72,12 @@ final class HubScreen extends GlassScreen {
     static HubScreen settings() {
         HubScreen hub = new HubScreen();
         hub.tab = "Settings";
+        return hub;
+    }
+
+    static HubScreen aquaSec() {
+        HubScreen hub = settings();
+        hub.section = 3;
         return hub;
     }
 
@@ -196,11 +205,17 @@ final class HubScreen extends GlassScreen {
         List<Module> shown = Bridge.find(tab, addon, q);
         float f = sizeFactor(), pitch = 59 * f;
         int perPage = (int) ((317 + 14 * f) / pitch) * 3;
-        pages = Math.max(1, (shown.size() + perPage - 1) / perPage);
+        // AquaSec is no Meteor module, so its card takes the first place by itself.
+        int own = AquaSec.listed(tab, addon, q) ? 1 : 0, count = shown.size() + own;
+        pages = Math.max(1, (count + perPage - 1) / perPage);
         page = Math.min(page, pages - 1);
-        for (int i = 0; i < Math.min(perPage, shown.size() - page * perPage); i++)
-            card(shown.get(page * perPage + i), 142 + i % 3 * 205, 323 + i / 3 * pitch);
-        if (shown.isEmpty()) centered("No modules here", 442, 420, 16, Theme.faint());
+        for (int i = 0; i < Math.min(perPage, count - page * perPage); i++) {
+            int at = page * perPage + i - own;
+            float x = 142 + i % 3 * 205, y = 323 + i / 3 * pitch;
+            if (at < 0) secCard(x, y);
+            else card(shown.get(at), x, y);
+        }
+        if (count == 0) centered("No modules here", 442, 420, 16, Theme.faint());
         if (pages > 1) {
             centered("Page " + (page + 1) + "/" + pages + "  ›", 442, 653, 14, Theme.dim());
             click(390, 642, 104, 22, () -> page = (page + 1) % pages);
@@ -230,6 +245,26 @@ final class HubScreen extends GlassScreen {
         line(m.title, x + left, mid, 16, Theme.text(), 178 - 37 * f - left - 6);
         toggle(m.name, x + 178 - 37 * f, mid - 10 * f, on);
         click(x, y, 190, h, () -> { if (!Conflicts.deny(m)) m.toggle(); }, () -> select(m));
+    }
+
+    /** Left click switches Spoof as Vanilla, right click opens all of AquaSec. */
+    private void secCard(float x, float y) {
+        float f = sizeFactor(), h = 45 * f, mid = y + h / 2;
+        boolean on = AquaSec.on(AquaSec.MAIN);
+        float lit = eased("card/aquasec", on ? 1 : 0), over = hover("card/aquasec", x, y, 190, h);
+        if (lit > 0) glow(x, y, 190, h, 10, Theme.alpha(Theme.accent(), lit));
+        box(x, y, 190, h, 10, Theme.blend(Theme.pill(), Theme.active(), Math.max(lit, over * 0.6f)),
+            Theme.blend(Theme.edge(), Theme.specular(), Math.max(lit, over * 0.5f)));
+        line("AquaSec", x + 14, mid - 8 * f, 16, Theme.text(), 158 - 37 * f);
+        line("Spoof as Vanilla", x + 14, mid + 10 * f, 12, Theme.dim(), 158 - 37 * f);
+        toggle("aquasec", x + 178 - 37 * f, mid - 10 * f, on);
+        click(x, y, 190, h, AquaSec::toggleMain, () -> {
+            fade = 0;
+            tab = "Settings";
+            section = 3;
+            select(null);
+            setFocused(null);
+        });
     }
 
     private void drawerPanel(Module m) {
@@ -392,19 +427,24 @@ final class HubScreen extends GlassScreen {
         fitted(waiting ? "Press a key (Esc cancels, Del clears)" : prefix + (bind.isSet() ? bind.toString() : "None"),
             x + w / 2, y + 14, 14, Theme.text(), w - 12);
         click(x, y, w, 28, () -> {
-            bind(bind, owner);
+            bind(bind, owner == null ? null : owner::onChanged);
         });
     }
 
-    /** The next key press goes to this keybind. */
-    void bind(Keybind bind, Setting<?> owner) {
+    /** The next key press goes to this keybind; then runs, unless it is null or the user cancels. */
+    void bind(Keybind bind, Runnable then) {
         editing = null;
         setFocused(null);
         binding = bind;
-        bindingSetting = owner;
+        bound = then;
     }
 
     boolean isBinding(Keybind bind) { return binding == bind; }
+
+    @Override
+    protected boolean typing() { return binding != null || super.typing(); }
+
+    void show(Screen screen) { minecraft.gui.setScreen(screen); }
 
     private void dropdown(float x, float y, float w, String label, List<String> options, Consumer<String> pick) {
         box(x, y, w, 30, 8, Theme.pill(), Theme.edge());
@@ -435,13 +475,12 @@ final class HubScreen extends GlassScreen {
 
     private void settingsTab() {
         float f = sizeFactor();
-        segments(142, 272 - 13.5f * f, 340, section, i -> {
+        segments(142, 272 - 13.5f * f, 452, section, i -> {
             if (i != section) fade = 0;
             section = i;
             leaveSection();
             setFocused(null);
-        }, "MeteorAddons", "Config Profiles", "Keybinds");
-        line("User: " + Config.user(), 494, 272, 15, Theme.dim(), 104);
+        }, "MeteorAddons", "Config Profiles", "Keybinds", "AquaSec");
         label("Notifications", 610, 272, 15, Theme.text(), 124 - 37 * f);
         toggle("notifications", 742 - 37 * f, 272 - 10 * f, Config.data.notifications);
         click(606, 256, 136, 32, () -> {
@@ -451,6 +490,10 @@ final class HubScreen extends GlassScreen {
         });
         button(756, 256, 156, 32, "Edit HUD", false, () -> minecraft.gui.setScreen(new HudEditorScreen()));
         button(926, 256, 220, 32, "Re-run Setup Wizard", false, () -> minecraft.gui.setScreen(new SetupScreen()));
+        if (section == 3) {
+            aquaSec.draw(this);
+            return;
+        }
         EditBox field = section == 0 ? addonSearch : section == 1 ? profileName : keySearch;
         boolean focused = getFocused() == field;
         if (section == 0) browser.draw(this, field, focused);
@@ -471,7 +514,7 @@ final class HubScreen extends GlassScreen {
         else if (tab.equals("Settings")) {
             if (section == 0) browser.scroll(step);
             else if (section == 1) profiles.scroll(step);
-            else keybinds.scroll(step);
+            else if (section == 2) keybinds.scroll(step);
         }
         else if (mx > 763 && selected != null) scroll = Math.clamp(scroll + step, 0, maxScroll);
         else page = Math.clamp(page + step, 0, pages - 1);
@@ -504,7 +547,7 @@ final class HubScreen extends GlassScreen {
             if (e.key() == InputConstants.KEY_ESCAPE) return true;
             if (e.key() == InputConstants.KEY_BACKSPACE || e.key() == InputConstants.KEY_DELETE) target.reset();
             else if (target.canBindTo(true, e.key(), 0)) target.set(true, e.key(), 0);
-            if (bindingSetting != null) bindingSetting.onChanged();
+            if (bound != null) bound.run();
             return true;
         }
         if (editing != null && (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_ESCAPE)) {

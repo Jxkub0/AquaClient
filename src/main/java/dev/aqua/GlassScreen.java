@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -152,6 +153,9 @@ abstract class GlassScreen extends Screen {
         }
         return super.keyPressed(e);
     }
+
+    /** Whether key presses currently go into a text field or a keybind. */
+    protected boolean typing() { return getFocused() instanceof EditBox; }
 
     @Override public boolean isPauseScreen() { return false; }
 

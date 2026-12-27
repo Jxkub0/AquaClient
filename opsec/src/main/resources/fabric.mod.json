@@ -1,0 +1,46 @@
+{
+	"schemaVersion": 1,
+	"id": "opsec",
+	"version": "${version}",
+	"name": "OpSec",
+	"description": "Advanced client brand spoofing, tracking exploit protections, and other privacy focused features. Unofficial port to Minecraft 26.3, bundled with Aqua Client. The source is in META-INF/opsec-source of this jar.",
+	"authors": [
+		"Aurick"
+	],
+	"contact": {
+		"homepage": "https://modrinth.com/mod/opsec",
+		"sources": "https://github.com/aurickk/OpSec",
+		"issues": "https://github.com/aurickk/OpSec/issues"
+	},
+	"license": "GPL-3.0-only",
+	"icon": "assets/opsec/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"aurick.opsec.mod.OpsecClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "opsec.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"conflicts": {
+		"exploitpreventer": "*"
+	},
+	"breaks": {
+		"ichor": "*",
+		"labymod": "*",
+		"autismsexdefender": "*"
+	},
+	"depends": {
+		"fabricloader": ">=0.14.0",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"contributors": [
+		"Jxkub0 (26.3 port for Aqua Client)"
+	]
+}
