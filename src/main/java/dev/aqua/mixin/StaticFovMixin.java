@@ -7,6 +7,7 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.Hooks;
 import dev.aqua.Tweaks;
 import net.minecraft.client.player.AbstractClientPlayer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class StaticFovMixin {
     @Inject(method = "getFieldOfViewModifier", at = @At("RETURN"), cancellable = true)
     private void aqua$steady(boolean firstPerson, float scale, CallbackInfoReturnable<Float> cir) {
-        float vanilla = cir.getReturnValueF(), wanted = Tweaks.fov((AbstractClientPlayer) (Object) this, vanilla);
+        float vanilla = cir.getReturnValueF(), wanted = Hooks.fov((AbstractClientPlayer) (Object) this, Tweaks.fov((AbstractClientPlayer) (Object) this, vanilla));
         if (wanted != vanilla) cir.setReturnValue(wanted);
     }
 }

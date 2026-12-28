@@ -15,6 +15,15 @@ Every release is exactly one step of `+0.0.1` after the one before it, and 9 rol
 
 From 1.2.2 on the published numbers go on in steps of `+0.0.1`.
 
+## 1.2.5
+- Mod Hub: 100 new built-in mods, 335 in all, 20 for each category. Each costs nothing while it is off.
+- HUD: pick-up feed, clocks, sparklines for frames and ping, saturation bar, battery and more; the server's action bar can be moved and styled.
+- PvP: combo streak, last reach, attack ring, damage arc, cooldowns, a see-through shield, and a flash color for what you hit.
+- Survival: build limit, chunk grid, slime chunks, light numbers, beacon and spawner ranges, badges for villagers, horses, hives and furnaces.
+- Inventory & UI: a glass F3, shulker box and map previews, a search field on chests, and more to read in tooltips.
+- Camera: bobber opacity, fog, field of view, view bobbing, rain density, darkness, portals, stars and more, each with a slider.
+- Good to know: servers do not send everything. The world seed, bees in a hive, exact breeding and furnace times are only known in singleplayer; elsewhere the mods estimate them or leave them out.
+
 ## 1.2.4
 - Glass chat: Minecraft's chat on one frosted pane in our font, a soft light under the message below the mouse and a button that copies it. Its own switch in Settings > Glass UI.
 - Screenshot gallery: your F2 pictures with previews, full view, copy to clipboard, delete and open folder. From the Mod Hub, the pause menu, the header of the menu, Settings > Glass UI or a key of your choice.

@@ -48,8 +48,12 @@ public final class SlotMods {
 
     /** Behind the item of a slot, in the units of the game. */
     public static void behind(GuiGraphicsExtractor g, Slot slot, Slot hovered) {
-        if (!any || !slot.hasItem() || hidden()) return;
+        if (!any || hidden()) return;
         GLASS.g = g;
+        if (!slot.hasItem()) {
+            for (SlotTweak tweak : more) tweak.empty(slot);
+            return;
+        }
         ItemStack stack = slot.getItem();
         if (rarity != null) rarity.draw(stack, slot.x, slot.y);
         if (worn != null) worn.draw(stack, slot.x, slot.y);

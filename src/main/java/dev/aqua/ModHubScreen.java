@@ -41,30 +41,45 @@ final class ModHubScreen extends GlassScreen {
             "chunk-counter", "game-mode-display", "custom-text", "look-distance", "vehicle-speed", "elytra-status", "mount-stats", "health-display",
             "hunger-display", "air-display", "armor-points", "experience-display", "tool-durability", "fall-distance", "hit-counter", "broken-blocks",
             "placed-blocks", "jump-counter", "death-counter", "travel-distance", "paper-doll",
-            "compass-bar", "sky-dial", "mouse-strokes", "speed-graph", "tps-graph", "resource-pack-display", "mining-rate", "experience-rate", "jump-distance", "top-speed", "break-reminder"));
+            "compass-bar", "sky-dial", "mouse-strokes", "speed-graph", "tps-graph", "resource-pack-display", "mining-rate", "experience-rate", "jump-distance", "top-speed", "break-reminder",
+            "pickup-notifier", "action-bar-style", "biome-pill", "world-clock", "local-time", "speedometer", "server-brand", "tps-estimator", "distance-tracker",
+            "frame-sparkline", "facing-display", "heap-usage", "session-timer", "ping-history", "saturation-bar", "level-progress", "region-position",
+            "rendered-entities", "dimension-badge", "battery-status"));
         CATALOG.put("PvP", List.of("reach-display", "combo-counter", "hit-color", "hurt-camera", "low-shield", "crosshair-designer", "hit-sparks|hit-particles",
             "target-halo|target-esp", "health-vignette", "jump-rings|jump-circles", "light-trail|trails", "break-indicators",
             "hit-marker", "hit-sound", "damage-numbers", "hit-direction", "damage-taken", "kill-burst", "projectile-trails", "target-info", "creature-info",
             "attack-meter", "attack-speed", "use-meter", "item-cooldowns", "shield-status", "critical-indicator", "arrow-counter", "pearl-counter",
             "golden-apple-counter", "healing-counter", "crystal-counter", "bottle-counter", "health-alert", "totem-alert", "durability-alert", "effect-alert",
-            "hitbox-outlines", "tnt-timer", "kill-sound", "kill-counter", "kill-streak", "dps-meter", "accuracy-display", "heartbeat", "glint-color", "ammo-alert"));
+            "hitbox-outlines", "tnt-timer", "kill-sound", "kill-counter", "kill-streak", "dps-meter", "accuracy-display", "heartbeat", "glint-color", "ammo-alert",
+            "combo-streak", "last-reach", "cps-statistics", "totem-pops", "critical-particles", "low-health-pulse", "arrow-supply", "pearl-cooldown", "shield-cooldown",
+            "damage-arc", "attack-ring", "bow-charge", "target-armor", "sprint-reset-flash", "crystal-cooldown", "debuff-warning", "cobweb-highlight", "hit-sound-tuner",
+            "shield-opacity", "hit-flash-color"));
         CATALOG.put("Survival", List.of("saturation-overlay", "light-level", "light-overlay", "height-limit", "waypoints|waypoints-yart", "breadcrumbs", "item-physics",
             "block-selection|block-highlight", "better-beacons", "item-highlight", "trajectories|trajectories-yart",
             "block-info", "mining-time", "crop-growth", "redstone-info", "note-info", "sleep-timer", "last-death", "death-light", "spawn-compass", "ruler",
             "biome-title", "chunk-borders", "rocket-counter", "food-counter", "torch-counter", "block-counter", "hunger-alert", "air-alert", "inventory-alert",
             "night-alert", "storm-alert", "fishing-alert",
-            "wrong-tool-alert", "dark-alert", "pet-status", "villager-info", "fill-level", "item-labels", "sound-filter", "particle-amount"));
+            "wrong-tool-alert", "dark-alert", "pet-status", "villager-info", "fill-level", "item-labels", "sound-filter", "particle-amount",
+            "build-limit", "chunk-grid", "slime-chunks", "light-numbers", "nearby-counter", "crop-progress", "reconnect-countdown", "nether-converter",
+            "weather-forecast", "bed-distance", "beacon-range", "spawner-range", "villager-badge", "horse-stats", "beehive-info", "breeding-timer", "smelt-timer",
+            "oxygen-bar", "tool-break-warning", "target-distance"));
         CATALOG.put("Inventory & UI", List.of("inventory-view", "hotbar-keys", "better-tooltips", "chat-tweaks", "better-chat", "better-tab", "action-bar", "boss-bar",
             "title-text", "scoreboard", "nameplates", "nametags|name-tags", "discord-presence",
             "free-slots", "pickup-log", "rarity-slots", "worn-slots", "matching-slots", "container-summary", "drop-guard", "quiet-toasts", "hotbar-glow",
             "chat-mentions", "chat-filter", "background-mute", "hotbar", "heart-bar", "hunger-bar", "armor-bar", "air-bar", "mount-bar", "experience-bar",
             "item-name", "subtitle-box",
-            "scrollable-tooltips", "smooth-chat", "book-labels", "slot-durability", "potion-slots", "item-totals"));
+            "scrollable-tooltips", "smooth-chat", "book-labels", "slot-durability", "potion-slots", "item-totals",
+            "shulker-preview", "enchantment-descriptions", "food-values", "durability-tooltip", "effect-bars", "glass-debug", "container-search", "slot-counter",
+            "map-preview", "banner-layers", "repair-cost", "bundle-capacity", "armor-summary", "trade-comparison", "brewing-hints", "fuel-time", "slot-highlights",
+            "item-identifier", "disc-info", "title-copy"));
         CATALOG.put("Camera", List.of("zoom", "free-look|free-look-yart", "fullbright|gamma", "time-changer|custom-sky", "ambience|weather", "view-bobbing", "static-fov", "custom-fov|custom-fov-yart",
             "clear-glass", "low-fire|low-fire-yart", "color-grading|color-grading-yart", "motion-blur|motion-blur-yart", "hand-view|view-model", "camera-tweaks", "no-render", "fireflies|fireflies-yart", "drift|atmosphere",
             "snap-look", "flight-view", "smooth-camera", "cinema-bars", "soft-vignette", "screen-tint", "speed-lines", "shooting-stars", "aurora", "footprints",
             "orbit-lights", "landing-wave",
-            "photo-grid", "rain-lens", "frost-edge", "lens-flare", "embers", "rain-ripples"));
+            "photo-grid", "rain-lens", "frost-edge", "lens-flare", "embers", "rain-ripples",
+            "bobber-opacity", "hunger-outline", "hand-groups", "focus-vignette", "perspective-easing", "fog-control", "fov-scaler", "fluid-clarity", "rain-mute",
+            "horizon-glow", "pumpkin-view", "darkness-softener", "portal-wobble", "underwater-overlay", "beam-stabilizer", "rain-density", "ambient-particles",
+            "bob-scaler", "shake-scaler", "star-twinkle"));
     }
 
     private record Entry(Module module, String about) {}

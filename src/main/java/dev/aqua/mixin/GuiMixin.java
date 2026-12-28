@@ -8,6 +8,7 @@
 package dev.aqua.mixin;
 
 import dev.aqua.AquaClient;
+import dev.aqua.Keys;
 import dev.aqua.Panic;
 import dev.aqua.VanillaGlass;
 import net.minecraft.client.DeltaTracker;
@@ -28,7 +29,9 @@ public abstract class GuiMixin {
             // The panic key keeps the menu closed until it is pressed again.
             if (Panic.hidden()) return;
             ((Gui) (Object) this).setScreen(AquaClient.screen());
+            return;
         }
+        Keys.screen(screen);
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))

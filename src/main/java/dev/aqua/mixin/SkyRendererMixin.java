@@ -7,6 +7,7 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.Hooks;
 import dev.aqua.n55.CustomSky;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -20,5 +21,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(SkyRenderer.class)
 public abstract class SkyRendererMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void aqua$sky(ClientLevel level, float delta, Camera camera, SkyRenderState state, CallbackInfo ci) { CustomSky.modifySky(state); }
+    private void aqua$sky(ClientLevel level, float delta, Camera camera, SkyRenderState state, CallbackInfo ci) {
+        CustomSky.modifySky(state);
+        Hooks.sky(state);
+    }
 }

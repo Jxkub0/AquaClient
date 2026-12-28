@@ -17,7 +17,7 @@
 - **Yart visuals:** (called 55N until 1.1.5; always say Yart in the UI) `dev.aqua.n55` is ported from 55N Client with its author's permission. Never bring over its licence check, config server, PowerShell media script, or any Discord feature other than Rich Presence. Whatever loads a model, shader or texture there falls back through `Fallback` when it is missing or broken; its shaders are registered as optional. What fails while drawing stays off behind a `Fallback.Gate` until the next resource reload.
 - **Autonomous Workflow:**
   1. Inspect the repository directly and edit files in place.
-  2. Bump the version by exactly `+0.0.1` (`1.2.2` -> `1.2.3` -> `1.2.4`, rolling `1.2.9` -> `1.3.0`) in `gradle.properties` and `fabric.mod.json`, and add its entry on top of `CHANGELOG.md`. One release is one step, whatever its size; never skip a number, not even for a big update. `checkVersion` fails the build otherwise. Published numbers, commits and tags are never rewritten.
+  2. Bump the version by exactly `+0.0.1` (`1.2.3` -> `1.2.4` -> `1.2.5`, rolling `1.2.9` -> `1.3.0`) in `gradle.properties` and `fabric.mod.json`, and add its entry on top of `CHANGELOG.md`. One release is one step, whatever its size; never skip a number, not even for a big update. `checkVersion` fails the build otherwise. Published numbers, commits and tags are never rewritten.
   3. Verify compilation/imports, Mixin targets, and ProGuard rules for JDK 25 and fix any errors before committing.
   4. Do NOT create or return `.zip` files.
   5. Run `git add -A && git commit -m "Aqua Client vX.Y.Z: <summary>" && git push origin main` so GitHub Actions builds the `.jar` automatically.

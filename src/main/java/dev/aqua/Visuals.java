@@ -90,6 +90,11 @@ public final class Visuals {
         // After all others, so that those keep the places they have on the HUD.
         OWN.addAll(MoreHud.all());
         OWN.addAll(MoreMods.all());
+        OWN.addAll(HudSet.all());
+        OWN.addAll(CombatSet.all());
+        OWN.addAll(WorldSet.all());
+        OWN.addAll(InventorySet.all());
+        OWN.addAll(CameraSet.all());
         OWN.addAll(Nova.create());
         for (Visual v : OWN) {
             // Meteor would drop its own module for ours, and whoever asks for that one crashes. Its Discord presence is meant to go.
@@ -248,7 +253,7 @@ public final class Visuals {
             sums = new int[OWN.size()];
             if (Config.outdated) Config.save();
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 7; i++) {
             int next = ++ticks % OWN.size(), sum = sum(OWN.get(next));
             if (sum == sums[next]) continue;
             boolean known = sums[next] != 0;

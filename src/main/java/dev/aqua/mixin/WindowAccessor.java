@@ -18,4 +18,5 @@ public interface WindowAccessor {
     @Accessor("topPos") int aqua$top();
     @Accessor("imageWidth") int aqua$width();
     @Accessor("imageHeight") int aqua$height();
+    @Accessor("titleLabelX") int aqua$title();
 }

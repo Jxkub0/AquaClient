@@ -7,6 +7,8 @@
  */
 package dev.aqua.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import dev.aqua.Hooks;
 import dev.aqua.n55.Weather;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -23,4 +25,7 @@ public abstract class ClientLevelMixin {
         Biome.Precipitation shown = Weather.precipitation();
         if (shown != null) cir.setReturnValue(shown);
     }
+
+    @ModifyReturnValue(method = "getSkyFlashTime", at = @At("RETURN"), require = 0)
+    private int aqua$flash(int left) { return Hooks.skyFlash(left); }
 }

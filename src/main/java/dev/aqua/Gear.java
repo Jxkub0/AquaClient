@@ -124,7 +124,7 @@ final class EffectList extends HudVisual {
     /** Set while the game's own icons are replaced. */
     static boolean replaces;
 
-    private record Line(String name, String time, Identifier icon, boolean bad, boolean ending) {}
+    private record Line(String name, String time, Identifier icon, boolean bad, boolean ending, float left, int color) {}
 
     private final Setting<Boolean> replace = flag("replace-icons", "Take the game's own icons in the corner away.", true);
     private final Setting<Boolean> icons = flag("icons", "Show the picture of each effect.", true);
@@ -148,7 +148,8 @@ final class EffectList extends HudVisual {
             int level = e.getAmplifier();
             out.add(new Line(e.getEffect().value().getDisplayName().getString() + (level < LEVEL.length ? LEVEL[Math.max(0, level)] : " " + (level + 1)),
                 MobEffectUtil.formatDuration(e, 1, mc.level.tickRateManager().tickrate()).getString(), Hud.getMobEffectSprite(e.getEffect()),
-                e.getEffect().value().getCategory() == MobEffectCategory.HARMFUL, !e.isInfiniteDuration() && e.getDuration() < 200));
+                e.getEffect().value().getCategory() == MobEffectCategory.HARMFUL, !e.isInfiniteDuration() && e.getDuration() < 200,
+                Hooks.effectBars == null || !Hooks.effectBars.hud.get() ? -1 : Hooks.effectBars.left(e), EffectBars.color(e)));
         }
         out.sort(java.util.Comparator.comparing(Line::bad).thenComparing(Line::name));
         return lines = out;
@@ -182,6 +183,7 @@ final class EffectList extends HudVisual {
             }
             HudOverlay.text(p, l.name, left, cy, 13, l.bad ? Theme.WARN : Theme.text());
             HudOverlay.text(p, l.time, x + w - 12 - p.textWidth(l.time, 12), cy, 12, l.ending ? Theme.AMBER : Theme.dim());
+            if (l.left >= 0) Widgets.bar(p, left, cy + 9, x + w - 12 - left, 2, l.left, l.color);
             cy += ROW;
         }
     }

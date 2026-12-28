@@ -420,6 +420,8 @@ abstract class SlotTweak extends Tweak {
 
     void behind(ItemStack stack, int x, int y) {}
     void over(ItemStack stack, int x, int y) {}
+    /** Where nothing is. */
+    void empty(Slot slot) {}
     void below(AbstractContainerMenu menu, Slot hovered, int width, int height) {}
 
     @Override public void onActivate() { SlotMods.add(this); }

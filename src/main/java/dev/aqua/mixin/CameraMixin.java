@@ -7,6 +7,7 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.Hooks;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.Shadow;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -48,7 +49,7 @@ public abstract class CameraMixin {
     @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float aqua$distance(float distance) {
         FreeLook look = FreeLook.active();
-        return look != null ? look.cameraDistance(distance) : distance;
+        return look != null ? look.cameraDistance(distance) : Hooks.distance(distance);
     }
 
     @Inject(method = "getMaxZoom", at = @At("HEAD"), cancellable = true)

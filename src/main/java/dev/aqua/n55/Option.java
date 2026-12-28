@@ -117,8 +117,8 @@ final class KeybindSetting extends Option<Keybind> {
     private final Setting<Keybind> setting;
 
     KeybindSetting(String name, String description, int key) {
-        setting = new meteordevelopment.meteorclient.settings.KeybindSetting.Builder().name(Nova.slug(name)).description(description)
-            .defaultValue(Keybind.fromKey(key)).build();
+        setting = dev.aqua.Keys.quiet(new meteordevelopment.meteorclient.settings.KeybindSetting.Builder().name(Nova.slug(name)).description(description)
+            .defaultValue(Keybind.fromKey(key)).build());
     }
 
     boolean isDown() { return get().isSet() && get().isPressed(); }

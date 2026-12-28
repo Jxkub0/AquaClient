@@ -7,9 +7,11 @@
  */
 package dev.aqua.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.aqua.Hooks;
 import dev.aqua.n55.AvatarExtrasLayer;
 import dev.aqua.n55.Character3D;
 import dev.aqua.n55.GlassRender;
@@ -23,6 +25,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.PlayerModelType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -66,5 +69,14 @@ public abstract class LivingEntityRendererMixin {
         if (state.getData(Worn.CHARACTER) == null || layer instanceof AvatarExtrasLayer
             || layer instanceof ItemInHandLayer && Character3D.showsHeldItems())
             original.call(layer, pose, collector, light, state, yRot, xRot);
+    }
+
+    @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V", at = @At("TAIL"), require = 0)
+    private void aqua$struck(LivingEntity entity, LivingEntityRenderState state, float delta, CallbackInfo ci) { Hooks.mark(entity, state); }
+
+    @ModifyReturnValue(method = "getOverlayCoords", at = @At("RETURN"), require = 0)
+    private static int aqua$flash(int vanilla, LivingEntityRenderState state) {
+        int row = Hooks.flash(state);
+        return row < 0 ? vanilla : vanilla & 0xFFFF | row << 16;
     }
 }

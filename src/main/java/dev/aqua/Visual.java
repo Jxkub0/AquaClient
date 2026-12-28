@@ -67,7 +67,7 @@ public abstract class Visual extends Module {
     }
 
     Setting<Keybind> key(String name, String description) {
-        return options.add(new KeybindSetting.Builder().name(name).description(description).defaultValue(Keybind.none()).build());
+        return options.add(Keys.quiet(new KeybindSetting.Builder().name(name).description(description).defaultValue(Keybind.none()).build()));
     }
 
     Setting<SettingColor> color(String name, String description, SettingColor value) {

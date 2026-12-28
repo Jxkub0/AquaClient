@@ -176,7 +176,11 @@ final class HudOverlay {
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR,
             vanilla -> (graphics, delta) -> { if (!Crosshair.replaced(graphics)) vanilla.extractRenderState(graphics, delta); });
         HudElementRegistry.attachElementAfter(VanillaHudElements.FOOD_BAR, Identifier.fromNamespaceAndPath("aquaclient", "food"), (graphics, delta) -> {
-            if (Tweaks.food != null) HudTweak.along(HudTweak.FOOD, graphics, () -> FoodDetails.draw(graphics));
+            if (Tweaks.food == null && Hooks.hunger == null) return;
+            HudTweak.along(HudTweak.FOOD, graphics, () -> {
+                FoodDetails.draw(graphics);
+                if (Hooks.hunger != null) Hooks.hunger.draw(graphics);
+            });
         });
         HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Identifier.fromNamespaceAndPath("aquaclient", "hotbar_keys"), (graphics, delta) -> {
             if (Tweaks.hotbarKeys == null && HandyMods.glow == null) return;
@@ -211,6 +215,7 @@ final class HudOverlay {
     /** Hands a part of the game's HUD to the tweak that is on for it, if any. */
     private static void tweakable(Identifier element, int slot) {
         HudElementRegistry.replaceElement(element, vanilla -> (graphics, delta) -> {
+            if (slot == 0 && Hooks.ownActionBar()) return;
             HudTweak tweak = HudTweak.ON[slot];
             if (tweak == null || Panic.hidden()) vanilla.extractRenderState(graphics, delta);
             else tweak.draw(graphics, () -> vanilla.extractRenderState(graphics, delta));
