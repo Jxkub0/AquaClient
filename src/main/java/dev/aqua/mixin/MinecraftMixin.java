@@ -7,7 +7,10 @@
  */
 package dev.aqua.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.aqua.SafeStream;
+import dev.aqua.Shots;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,4 +24,8 @@ public abstract class MinecraftMixin {
     private void aqua$hidePlace(CallbackInfoReturnable<Boolean> cir) {
         if (SafeStream.on()) cir.setReturnValue(true);
     }
+
+    @WrapOperation(method = "handleGlobalKeyPress", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/Screenshot;grab(Lnet/minecraft/client/Minecraft;Z)V"))
+    private void aqua$screenshot(Minecraft mc, boolean panorama, Operation<Void> original) { Shots.take(() -> original.call(mc, panorama)); }
 }

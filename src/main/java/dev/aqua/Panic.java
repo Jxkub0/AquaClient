@@ -93,14 +93,66 @@ public final class Panic {
         Minecraft mc = Minecraft.getInstance();
         // The menu key stays the menu key, even if it was moved onto this one later.
         if (typing(mc.gui.screen()) || !hidden && KeyBinds.OPEN_GUI.matches(e)) return false;
-        if (hidden) restore(mc);
-        else hide(mc, Config.data.fakeVanillaPanic);
+        long now = System.nanoTime();
+        if (hidden) {
+            // The second tap of somebody who is used to tapping twice must not undo it.
+            if (Config.data.panicGuard == Config.PanicGuard.OFF || now - engaged > 600_000_000L) restore(mc);
+            return true;
+        }
+        switch (Config.data.panicGuard) {
+            case OFF -> hide(mc, Config.data.fakeVanillaPanic);
+            case IGNORE -> Toasts.alert("panic", "Panic is locked", 1200);
+            case DOUBLE_TAP -> {
+                if (tapped != 0 && now - tapped < 450_000_000L) {
+                    tapped = 0;
+                    hide(mc, Config.data.fakeVanillaPanic);
+                } else {
+                    tapped = now;
+                    Toasts.alert("panic", "Panic is locked • tap twice", 900);
+                }
+            }
+            case HOLD -> down = now;
+        }
         return true;
+    }
+
+    private static final long HOLD_NANOS = 1_000_000_000L;
+    /** When the key went down and is still held, when it was tapped, and when panic began; 0 for never. */
+    private static long down, tapped, engaged;
+
+    /** Every key that is let go comes by here. */
+    public static void released(KeyEvent e) {
+        if (down != 0 && KEY.key.equals(InputConstants.getKey(e))) down = 0;
+    }
+
+    /** How much of the second it has to be held is over, 0..1; 0 while it is not. */
+    static float holding() { return down == 0 || hidden ? 0 : Math.min(1, (System.nanoTime() - down) / (float) HOLD_NANOS); }
+
+    static void tick(Minecraft mc) {
+        if (down == 0) return;
+        // Letting go elsewhere is never told to us, and neither is typing that began meanwhile.
+        if (!mc.isWindowActive() || typing(mc.gui.screen()) || Config.data.panicGuard != Config.PanicGuard.HOLD) down = 0;
+        else if (System.nanoTime() - down >= HOLD_NANOS) {
+            down = 0;
+            hide(mc, Config.data.fakeVanillaPanic);
+        }
+    }
+
+    /** For the cheat sheet. */
+    static String guarded() {
+        return switch (Config.data.panicGuard) {
+            case OFF -> "";
+            case IGNORE -> " (locked)";
+            case DOUBLE_TAP -> " (tap twice)";
+            case HOLD -> " (hold)";
+        };
     }
 
     private static void hide(Minecraft mc, boolean vanilla) {
         hidden = true;
         clean = vanilla;
+        engaged = System.nanoTime();
+        PauseHub.show(mc.gui.screen(), false);
         if (vanilla && mc.gui.screen() != null) tidy(mc.gui.screen(), false);
         Toasts.clear();
         AquaSec.muteToasts(true);
@@ -122,6 +174,7 @@ public final class Panic {
     private static void restore(Minecraft mc) {
         if (clean && mc.gui.screen() != null) tidy(mc.gui.screen(), true);
         hidden = clean = false;
+        PauseHub.show(mc.gui.screen(), true);
         AquaSec.muteToasts(false);
         AquaSec.muteAlerts(false);
         Nova.panic(false);

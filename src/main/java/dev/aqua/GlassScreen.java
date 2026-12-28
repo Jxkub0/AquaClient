@@ -7,6 +7,8 @@
  */
 package dev.aqua;
 
+import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,7 +39,9 @@ abstract class GlassScreen extends Screen {
     private long last = System.nanoTime();
     private float frameMs;
     private Integer vanillaBlur;
-    private final Map<String, Float> knobs = new HashMap<>();
+    /** Animated values by kind and name, and those of buttons by where they are: no key is put together while drawing. */
+    private final Map<String, Object2FloatOpenHashMap<String>> knobs = new HashMap<>();
+    private final Long2FloatOpenHashMap spots = new Long2FloatOpenHashMap();
     /** Open/close progress 0..1. Screens that do not animate start fully open. */
     private float opened = 1;
     private boolean closing;
@@ -52,6 +56,8 @@ abstract class GlassScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        // A clean screenshot is being taken; what was there stays clickable.
+        if (Shots.hiding()) return;
         g = graphics;
         glass.g = graphics;
         long now = System.nanoTime();
@@ -151,6 +157,7 @@ abstract class GlassScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        if (Shots.hiding() && minecraft.level != null) return;
         // Flat style: no blur in-world. The title screen still needs the vanilla background.
         if (Theme.liquid() || minecraft.level == null) super.extractBackground(graphics, mouseX, mouseY, delta);
     }
@@ -167,15 +174,33 @@ abstract class GlassScreen extends Screen {
     }
 
     /** A value remembered under key that eases towards target. It starts out at rest. */
-    protected float eased(String key, float target) {
-        float value = approach(knobs.getOrDefault(key, target), target);
-        knobs.put(key, value);
+    protected float eased(String key, float target) { return eased("", key, target); }
+
+    protected float eased(String kind, String key, float target) {
+        Object2FloatOpenHashMap<String> known = knobs.get(kind);
+        if (known == null) knobs.put(kind, known = new Object2FloatOpenHashMap<>());
+        float value = approach(known.getOrDefault(key, target), target);
+        known.put(key, value);
         return value;
     }
 
-    protected float hover(String key, float x, float y, float w, float h) {
-        return eased("hover/" + key, hovered(x, y, w, h) ? 1 : 0);
+    protected float hover(String key, float x, float y, float w, float h) { return hover("", key, x, y, w, h); }
+
+    protected float hover(String kind, String key, float x, float y, float w, float h) {
+        return eased(kind.isEmpty() ? "hover" : kind.equals("card") ? "hover/card" : kind.equals("mod") ? "hover/mod" : kind.equals("chip") ? "hover/chip"
+            : kind.equals("recent") ? "hover/recent" : kind.equals("toggle") ? "hover/toggle" : "hover/tab", key, hovered(x, y, w, h) ? 1 : 0);
     }
+
+    /** For what has no name but always is in the same place. */
+    protected float hoverAt(float x, float y, float w, float h) {
+        long at = (long) Float.floatToIntBits(x) << 32 | Float.floatToIntBits(y) & 0xFFFFFFFFL;
+        float target = hovered(x, y, w, h) ? 1 : 0, value = approach(spots.getOrDefault(at, target), target);
+        spots.put(at, value);
+        return value;
+    }
+
+    /** Whether something is being dragged. */
+    protected boolean dragging() { return dragging != null; }
 
     protected static float sizeFactor() {
         return switch (Config.data.buttonSize) {
@@ -255,7 +280,7 @@ abstract class GlassScreen extends Screen {
     protected void glow(float x, float y, float w, float h, float r, int color) { glass.glow(x, y, w, h, r, color, 5); }
     /** Drifts and breathes a little, unless told to keep still. */
     protected void orb(float cx, float cy, float radius, int color) {
-        if (Config.data.animatedOrbs && !Config.data.reduceMotion) {
+        if (Config.data.animatedOrbs && !Config.data.reduceMotion && !Quality.dropped()) {
             double t = System.currentTimeMillis() % 3_600_000 / 1000.0 + cx;
             cx += (float) Math.sin(t * 0.45) * radius * 0.09f;
             cy += (float) Math.cos(t * 0.36) * radius * 0.09f;
@@ -276,7 +301,7 @@ abstract class GlassScreen extends Screen {
     }
 
     protected void button(float x, float y, float w, float h, String label, boolean selected, Runnable action) {
-        float lit = selected ? 1 : hover(x + "," + y, x, y, w, h);
+        float lit = selected ? 1 : hoverAt(x, y, w, h);
         if (selected) glow(x, y, w, h, h / 2, Theme.accent());
         box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), lit),
             selected ? Theme.specular() : Theme.edge());
@@ -286,7 +311,7 @@ abstract class GlassScreen extends Screen {
 
     protected void toggle(String key, float x, float y, boolean on) {
         float f = sizeFactor(), k = eased(key, on ? 1 : 0);
-        float lit = hover("toggle/" + key, x, y, 37 * f, 20 * f);
+        float lit = hover("toggle", key, x, y, 37 * f, 20 * f);
         box(x, y, 37 * f, 20 * f, 10, Theme.blend(Theme.blend(Theme.pill(), Theme.active(), lit),
             Theme.alpha(Theme.accent(), 0.5f + 0.12f * lit), k), Theme.blend(Theme.edge(), Theme.specular(), lit));
         box(x + (3 + 17 * k) * f, y + 3 * f, 14 * f, 14 * f, 7, Theme.alpha(Theme.WHITE, 0.92f), 0);

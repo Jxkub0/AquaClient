@@ -41,8 +41,8 @@ import net.minecraft.network.chat.Component;
 
 final class HubScreen extends GlassScreen {
     private static final int POPUP_ROWS = 10;
-    static final String[] SECTIONS = {"Layout", "Theme", "General", "Addons", "Profiles", "Keybinds", "AquaSec", "Panic & Stream", "Share & Backup"};
-    private static final int LAYOUT = 0, THEME = 1, GENERAL = 2, ADDONS = 3, PROFILES = 4, KEYBINDS = 5, AQUASEC = 6, PRIVACY = 7, SHARE = 8;
+    static final String[] SECTIONS = {"Layout", "Theme", "General", "Addons", "Profiles", "Keybinds", "AquaSec", "Panic & Stream", "Share & Backup", "Glass UI"};
+    private static final int LAYOUT = 0, THEME = 1, GENERAL = 2, ADDONS = 3, PROFILES = 4, KEYBINDS = 5, AQUASEC = 6, PRIVACY = 7, SHARE = 8, GLASS = 9;
     /** The settings pages are laid out for this part of the canvas and moved to wherever there is room. */
     private static final Zone PAGE = new Zone(142, 258, 1004, 406);
 
@@ -62,7 +62,8 @@ final class HubScreen extends GlassScreen {
     private int page, pages = 1, scroll, maxScroll, popupScroll;
     private boolean ready, sounded;
     private EditBox search, input, addonSearch, profileName, keySearch;
-    EditBox fileName, discordId, hexA, hexB, panicServers, staffNames;
+    EditBox fileName, discordId, hexA, hexB, panicServers, staffNames, serverList;
+    private EditBox note;
     private int section;
     /** The highlight sliding between the tab pills, NaN until first drawn. */
     private float pillX = Float.NaN, pillY, pillW;
@@ -77,7 +78,20 @@ final class HubScreen extends GlassScreen {
     private String hint;
     /** The list as it was found last: looking through every module takes longer than drawing them. */
     private List<Module> found = List.of();
-    private String foundFor = "";
+    /** What it was looked for with. */
+    private String foundFor = "", foundTab = "", foundIn = "";
+    private long foundAt = -1;
+    private int foundHow;
+    /** The rows of the drawer as they were put together last, and for what. */
+    private List<Row> rows = List.of();
+    private Module rowsOf;
+    private long rowsAt;
+    private float rowsWide;
+    /** The module whose note is being typed. */
+    private Module noting;
+    /** The tab that asks whether everything in it shall go off. */
+    private boolean allOff;
+    private Screen back;
     /** Set while the UI scale slider is held: resizing the menu under the mouse would make it jump. */
     float pendingScale = Float.NaN;
     private LayoutDesigner designer;
@@ -103,6 +117,16 @@ final class HubScreen extends GlassScreen {
         return hub;
     }
 
+    /** The settings of one module; closing them leads back to where they were opened. */
+    static HubScreen of(Module m, Screen back) {
+        HubScreen hub = new HubScreen();
+        hub.tab = Bridge.tabOf(m);
+        Visuals.reach(m);
+        hub.select(m);
+        hub.back = back;
+        return hub;
+    }
+
     @Override
     protected void init() {
         search = input(search, "Search modules", 64);
@@ -124,8 +148,11 @@ final class HubScreen extends GlassScreen {
         }
         panicServers.setResponder(s -> Config.data.panicServers = s);
         staffNames.setResponder(s -> Config.data.staffNames = s);
+        serverList = input(serverList, "Servers of this profile", 512);
+        note = input(note, "Note", 120);
         ThemePanel.listen(hexA, true);
         ThemePanel.listen(hexB, false);
+        note.setResponder(this::noted);
         input = input(null, "Setting value", 256);
         input.setResponder(s -> { if (editing != null) editing.set(s); });
         if (!sounded) UiSounds.open();
@@ -168,6 +195,9 @@ final class HubScreen extends GlassScreen {
         scroll = 0;
         binding = null;
         editing = null;
+        noting = null;
+        allOff = false;
+        rowsOf = null;
     }
 
     void ask(Dialog next) {
@@ -223,6 +253,27 @@ final class HubScreen extends GlassScreen {
         }
     }
 
+    /** Beside the header, wherever that is in this layout. */
+    private void hubButton(float right) {
+        Zone head = z.header;
+        float w = 118, h = Math.clamp(head.h * 0.42f, 24, 32), y = head.y + (head.h - h) / 2, x = right - w;
+        if (!free(x, y, w, h)) x = head.x + head.w + 8;
+        if (!free(x, y, w, h)) x = head.x - w - 8;
+        // A custom layout may have no room around it.
+        if (!free(x, y, w, h)) x = head.x + head.w - w;
+        box(x, y, w, h, h / 2, Theme.blend(Theme.panel(), Theme.active(), hover("tab", "hub", x, y, w, h)), Theme.specular());
+        icon("Addons", x + 15, y + h / 2, Theme.text());
+        line("Mod Hub", x + 36, y + h / 2, 15, Theme.text(), w - 42);
+        click(x, y, w, h, () -> minecraft.gui.setScreen(new ModHubScreen(this)));
+    }
+
+    private boolean free(float x, float y, float w, float h) {
+        return x >= viewX() + 4 && x + w <= viewX() + viewWidth() - 4 && !over(z.header, x, y, w, h) && !over(z.tools, x, y, w, h) && !over(z.nav, x, y, w, h)
+            && !over(z.grid, x, y, w, h) && (z.drawerMode != Config.Drawer.DOCKED || !over(z.drawer, x, y, w, h));
+    }
+
+    private static boolean over(Zone o, float x, float y, float w, float h) { return x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h; }
+
     private boolean settingsOpen() { return tab.equals("Settings"); }
 
     private void menu() {
@@ -245,6 +296,7 @@ final class HubScreen extends GlassScreen {
         orb(left + (right - left) * 0.905f, top + (bottom - top) * 0.78f, glow, Theme.orbB());
         float px = Math.min(z.header.h * 0.69f, z.header.w * 0.17f);
         header(z.header.x + z.header.w / 2, z.header.y + z.header.h * 0.48f, px, Config.user());
+        hubButton(right);
         for (Zone s : sheets) box(s.x, s.y, s.w, s.h, 18, Theme.panel(), Theme.edge());
         if (!z.sidebar && !Layouts.dense(z)) box(sheets.getFirst().x + 1, z.nav.y + z.nav.h + 16.5f, sheets.getFirst().w - 2, 1, 0, Theme.edge(), 0);
         tools();
@@ -319,7 +371,7 @@ final class HubScreen extends GlassScreen {
 
     private void strip(float x, float y, float w, float h, int active, java.util.function.IntConsumer pick, String... names) {
         float each = (w - 4) / names.length;
-        float at = eased("strip/" + names[0], active);
+        float at = eased("strip", names[0], active);
         box(x, y, w, h, 8, Theme.pill(), Theme.edge());
         box(x + 2 + at * each, y + 2, each, h - 4, 6, Theme.active(), Theme.edge());
         for (int i = 0; i < names.length; i++) {
@@ -330,7 +382,7 @@ final class HubScreen extends GlassScreen {
     }
 
     private void chip(float x, float y, float w, float h, String icon, String label, boolean on, String about, Runnable flip) {
-        float lit = eased("chip/" + icon, on ? 1 : 0), over = hover("chip/" + icon, x, y, w, h);
+        float lit = eased("chip", icon, on ? 1 : 0), over = hover("chip", icon, x, y, w, h);
         if (lit > 0) glow(x, y, w, h, h / 2, Theme.alpha(Theme.accent(), lit));
         box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), Math.max(lit, over * 0.6f)), Theme.blend(Theme.edge(), Theme.specular(), lit));
         int ink = on ? Theme.text() : Theme.dim();
@@ -362,7 +414,7 @@ final class HubScreen extends GlassScreen {
                 float y = z.sidebar ? n.y + i * each + (each - h) / 2 : n.y + (n.h - h) / 2;
                 boolean on = t.equals(tab);
                 if (pass == 0) {
-                    float lit = hover("tab/" + i, x, y, w, h);
+                    float lit = hover("tab", t, x, y, w, h);
                     box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), on ? 0 : lit * 0.6f), Theme.edge());
                     if (!on) continue;
                     boolean first = Float.isNaN(pillX);
@@ -452,9 +504,14 @@ final class HubScreen extends GlassScreen {
     private List<Module> listed() {
         String q = search.getValue();
         boolean all = everywhere(), starred = Config.data.starredOnly, active = Config.data.activeOnly;
-        String key = HudOverlay.stamp() + "/" + tab + "/" + addon + "/" + group + "/" + all + starred + active + "/" + q;
-        if (key.equals(foundFor)) return found;
-        foundFor = key;
+        int how = (all ? 1 : 0) + (starred ? 2 : 0) + (active ? 4 : 0);
+        String in = tab.equals(Visuals.TAB) && !all ? group : addon;
+        if (foundAt == HudOverlay.stamp() && how == foundHow && tab.equals(foundTab) && in.equals(foundIn) && q.equals(foundFor)) return found;
+        foundAt = HudOverlay.stamp();
+        foundHow = how;
+        foundTab = tab;
+        foundIn = in;
+        foundFor = q;
         boolean both = all || starred;
         found = (all ? Bridge.find(null, addon, q, true) : tab.equals(Visuals.TAB) ? Visuals.find(group, q, both) : Bridge.find(tab, addon, q, both)).stream()
             .filter(m -> !starred || Config.data.favorites.contains(m.name)).filter(m -> !active || m.isActive()).toList();
@@ -467,7 +524,9 @@ final class HubScreen extends GlassScreen {
         boolean visuals = tab.equals(Visuals.TAB) && !everywhere(), dense = Layouts.dense(z);
         float f = sizeFactor(), space = Config.data.spacing, open = glass.alpha;
         float stripH = dense ? 24 : 34, pick = Math.min(dense ? 150 : 190, a.w * 0.4f);
-        recent(a.x, a.y + (dense ? 0 : 6), a.w - pick - 15, stripH);
+        float off = dense ? 58 : 76;
+        recent(a.x, a.y + (dense ? 0 : 6), a.w - pick - 23 - off, stripH);
+        allOffButton(a.x + a.w - pick - 8 - off, a.y + (dense ? 0 : 6), off, stripH);
         float dx = a.x + a.w - pick, dy = a.y + (dense ? 0 : 6);
         if (visuals) dropdown(dx, dy, pick, stripH, dense ? 13 : 15, group.equals("All") ? "Group: All" : group, Visuals::groups, v -> { group = v; page = 0; });
         else dropdown(dx, dy, pick, stripH, dense ? 13 : 15, "Addon: " + addon, Bridge::addons, v -> { addon = v; page = 0; });
@@ -518,6 +577,26 @@ final class HubScreen extends GlassScreen {
         }
     }
 
+    /** Switches off whatever is on in this tab, after asking once. */
+    private void allOffButton(float x, float y, float w, float h) {
+        float over = hoverAt(x, y, w, h);
+        box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), allOff ? 1 : over * 0.6f), allOff ? Theme.AMBER : Theme.edge());
+        fitted(allOff ? "Sure?" : "All Off", x + w / 2, y + h / 2, 13, allOff ? Theme.AMBER : Theme.text(), w - 10);
+        if (over > 0.5f) hint = allOff ? "Click again to switch off all of " + tab : "Switches off every module in " + tab;
+        click(x, y, w, h, () -> {
+            allOff = !allOff;
+            if (allOff) return;
+            int n = 0;
+            for (Module m : tab.equals(Visuals.TAB) ? Visuals.find("All", "", true) : Bridge.find(tab, "All", "", true))
+                if (m.isActive()) {
+                    Toasts.expectOff(m);
+                    m.toggle();
+                    n++;
+                }
+            Toasts.push("all-off", n == 0 ? "Nothing was on in " + tab : n + (n == 1 ? " module" : " modules") + " switched off in " + tab, Toasts.Kind.INFO);
+        });
+    }
+
     /** The modules that were switched last. */
     private void recent(float x, float y, float w, float h) {
         List<String> names = Config.data.recent;
@@ -529,7 +608,7 @@ final class HubScreen extends GlassScreen {
             if (m == null || i >= most) continue;
             float at = x + i++ * (each + 6);
             boolean on = m.isActive();
-            float lit = eased("recent/" + name, on ? 1 : 0), over = hover("recent/" + name, at, y, each, h);
+            float lit = eased("recent", name, on ? 1 : 0), over = hover("recent", name, at, y, each, h);
             box(at, y, each, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), Math.max(lit * 0.8f, over * 0.6f)), Theme.blend(Theme.edge(), Theme.specular(), lit));
             box(at + 10, y + h / 2 - 3, 6, 6, 3, on ? Theme.accent() : Theme.alpha(Theme.text(), 0.3f), 0);
             line(m.title, at + 21, y + h / 2, 13, on ? Theme.text() : Theme.dim(), each - 28);
@@ -539,7 +618,7 @@ final class HubScreen extends GlassScreen {
     }
 
     /** Switches it, and the visual source first if it belongs to the other one. */
-    private static void toggle(Module m) {
+    static void toggle(Module m) {
         if (Conflicts.deny(m)) return;
         if (Visuals.available(m)) m.toggle();
         else {
@@ -571,7 +650,7 @@ final class HubScreen extends GlassScreen {
             return;
         }
         boolean on = m.isActive(), sel = m == selected;
-        float lit = eased("card/" + m.name, on || sel ? 1 : 0), over = hover("card/" + m.name, x, y, w, h);
+        float lit = eased("card", m.name, on || sel ? 1 : 0), over = hover("card", m.name, x, y, w, h);
         if (lit > 0) glow(x, y, w, h, 10, Theme.alpha(Theme.accent(), lit));
         box(x, y, w, h, 10, Theme.blend(Theme.pill(), Theme.active(), Math.max(lit, over * 0.6f)),
             Theme.blend(Theme.edge(), Theme.specular(), Math.max(lit, over * 0.5f)));
@@ -594,6 +673,13 @@ final class HubScreen extends GlassScreen {
             box(marks - 50, edge - 7, 20, 15, 7.5f, Theme.alpha(Theme.popup(), 0.9f), Theme.alpha(Theme.AMBER, 0.8f));
             at(0, 0, marks - 45, edge + 0.5f, 0.75f, () -> icon("Warning", 0, 0, Theme.AMBER));
             if (hovered(x, y - 7, w, h + 7)) hint = "Key " + m.keybind + " is also on " + clash;
+        }
+        String says = Config.data.notes.get(m.name);
+        if (says != null) {
+            float nx = marks - (clash != null ? 74 : 50);
+            box(nx, edge - 7, 20, 15, 7.5f, Theme.alpha(Theme.popup(), 0.9f), Theme.alpha(Theme.accent(), 0.8f));
+            for (int i = 0; i < 3; i++) box(nx + 5, edge - 3.5f + i * 3, i == 2 ? 6 : 10, 1.2f, 0.6f, Theme.text(), 0);
+            if (hovered(x, y - 7, w, h + 7)) hint = says;
         }
         click(x, y, w, h, () -> toggle(m), configure);
     }
@@ -668,28 +754,13 @@ final class HubScreen extends GlassScreen {
     }
 
     private void settingRows(Module m, float top, float bottom) {
-        float room = dr - dl;
-        List<Row> rows = new ArrayList<>();
-        if (m instanceof Crosshair crosshair) rows.add(new Row(96, cy -> {
-            box(dl, cy - 44, room, 88, 10, 0x66203040, Theme.edge());
-            float beat = System.currentTimeMillis() % 2400 / 2400f;
-            crosshair.paint(glass, dl + room / 2, cy, 1.4f, Config.data.reduceMotion ? 0 : 0.5f - 0.5f * (float) Math.cos(beat * 2 * Math.PI),
-                Config.data.reduceMotion ? 0 : 1 - beat * 4);
-        }));
-        rows.add(new Row(26, cy -> line(text(m.description), dl, cy, 13, Theme.dim(), room)));
-        for (SettingGroup group : m.settings) {
-            List<Row> visible = new ArrayList<>();
-            for (Setting<?> s : group) if (s.isVisible()) add(visible, s);
-            if (visible.isEmpty()) continue;
-            rows.add(new Row(28, cy -> line(text(group.name), dl, cy, 14, Theme.dim(), room)));
-            rows.addAll(visible);
+        // Putting them together again every frame would cost more than drawing them.
+        if (rowsOf != m || rowsAt != HudOverlay.stamp() / 4 || rowsWide != dr - dl || dragging() || editing != null || binding != null) {
+            rowsOf = m;
+            rowsAt = HudOverlay.stamp() / 4;
+            rowsWide = dr - dl;
+            rows = rows(m);
         }
-        // What only shows on the HUD is styled there.
-        if (m instanceof HudVisual || HudOverlay.pinned(m))
-            rows.add(new Row(36, cy -> button(dl, cy - 15, room, 30, "Edit HUD", false, () -> minecraft.gui.setScreen(new HudEditorScreen()))));
-        rows.add(new Row(36, cy -> button(dl, cy - 15, room, 30, "All settings in Meteor editor", false,
-            () -> minecraft.gui.setScreen(GuiThemes.get().moduleScreen(m)))));
-
         // Scroll by whole rows; stop once the last row is visible.
         float tail = 0;
         maxScroll = rows.size() - 1;
@@ -704,6 +775,89 @@ final class HubScreen extends GlassScreen {
         if (maxScroll > 0) box(dr + 6, top + (bottom - top - 40) * scroll / maxScroll, 4, 40, 2, Theme.active(), Theme.edge());
     }
 
+    private List<Row> rows(Module m) {
+        float room = dr - dl;
+        List<Row> rows = new ArrayList<>();
+        if (m instanceof Crosshair crosshair) rows.add(new Row(96, cy -> {
+            box(dl, cy - 44, room, 88, 10, 0x66203040, Theme.edge());
+            float beat = System.currentTimeMillis() % 2400 / 2400f;
+            crosshair.paint(glass, dl + room / 2, cy, 1.4f, Config.data.reduceMotion ? 0 : 0.5f - 0.5f * (float) Math.cos(beat * 2 * Math.PI),
+                Config.data.reduceMotion ? 0 : 1 - beat * 4);
+        }));
+        rows.add(new Row(26, cy -> line(text(m.description), dl, cy, 13, Theme.dim(), room)));
+        rows.add(new Row(34, cy -> noteRow(m, cy)));
+        if (m instanceof Crosshair crosshair) presets(rows, crosshair);
+        for (SettingGroup group : m.settings) {
+            List<Row> visible = new ArrayList<>();
+            for (Setting<?> s : group) if (s.isVisible()) add(visible, s);
+            if (visible.isEmpty()) continue;
+            rows.add(new Row(28, cy -> line(text(group.name), dl, cy, 14, Theme.dim(), room)));
+            rows.addAll(visible);
+        }
+        // What only shows on the HUD is styled there.
+        if (m instanceof HudVisual || HudOverlay.pinned(m))
+            rows.add(new Row(36, cy -> button(dl, cy - 15, room, 30, "Edit HUD", false, () -> minecraft.gui.setScreen(new HudEditorScreen()))));
+        rows.add(new Row(36, cy -> button(dl, cy - 15, room, 30, "All settings in Meteor editor", false,
+            () -> minecraft.gui.setScreen(GuiThemes.get().moduleScreen(m)))));
+        return rows;
+    }
+
+    /** A line to yourself about why it is set up the way it is. */
+    private void noteRow(Module m, float cy) {
+        boolean typing = noting == m && getFocused() == note;
+        String says = Config.data.notes.get(m.name);
+        box(dl, cy - 14, dr - dl, 28, 8, Theme.pill(), typing ? Theme.specular() : Theme.edge());
+        line(typing ? note.getValue() + "|" : says == null ? "Add a note to yourself..." : "Note: " + says, dl + 10, cy, 13, typing || says != null ? Theme.text() : Theme.faint(), dr - dl - 20);
+        click(dl, cy - 14, dr - dl, 28, () -> {
+            noting = null;
+            note.setValue(says == null ? "" : says);
+            noting = m;
+            setFocused(note);
+        });
+    }
+
+    private void noted(String says) {
+        if (noting == null) return;
+        if (says.isBlank()) Config.data.notes.remove(noting.name);
+        else Config.data.notes.put(noting.name, says.strip());
+    }
+
+    private void presets(List<Row> rows, Crosshair crosshair) {
+        List<String> own = new ArrayList<>(Config.data.crosshairs.keySet());
+        rows.add(new Row(26, cy -> line("Presets", dl, cy, 14, Theme.dim(), dr - dl)));
+        for (int from = 0; from < Crosshair.BUILT_IN.length + own.size(); from += 3) {
+            int first = from;
+            rows.add(new Row(33, cy -> {
+                float w = (dr - dl - 12) / 3;
+                for (int i = first; i < Math.min(first + 3, Crosshair.BUILT_IN.length + own.size()); i++) {
+                    float x = dl + (i - first) * (w + 6);
+                    int which = i;
+                    if (i < Crosshair.BUILT_IN.length) {
+                        button(x, cy - 14, w, 28, Crosshair.BUILT_IN[i], false, () -> {
+                            crosshair.preset(which);
+                            rowsOf = null;
+                        });
+                        continue;
+                    }
+                    String name = own.get(i - Crosshair.BUILT_IN.length);
+                    button(x, cy - 14, w, 28, name, false, () -> {});
+                    click(x, cy - 14, w, 28, () -> {
+                        if (Config.data.crosshairs.get(name) != null) crosshair.apply(Config.data.crosshairs.get(name));
+                        rowsOf = null;
+                    }, () -> {
+                        Config.data.crosshairs.remove(name);
+                        Config.save();
+                        rowsOf = null;
+                    });
+                }
+            }));
+        }
+        rows.add(new Row(36, cy -> button(dl, cy - 15, dr - dl, 30, "Save as Preset...", false, () -> {
+            fileName.setValue("");
+            ask(new Dialog.CrosshairName(crosshair));
+        })));
+    }
+
     private void label(Setting<?> s, String value, float cy) {
         line(value == null ? s.title : s.title + ": " + value, dl, cy, 15, Theme.text(), dr - dl - 214);
     }
@@ -713,10 +867,11 @@ final class HubScreen extends GlassScreen {
 
     private void add(List<Row> rows, Setting<?> setting) {
         if (setting instanceof BoolSetting s) {
+            String key = s.module.name + "/" + s.name;
             rows.add(new Row(33, cy -> {
                 float f = sizeFactor();
                 label(s, null, cy);
-                toggle(s.module.name + "/" + s.name, dr - 37 * f, cy - 10 * f, s.get());
+                toggle(key, dr - 37 * f, cy - 10 * f, s.get());
                 click(dr - 37 * f, cy - 10 * f, 37 * f, 20 * f, () -> s.set(!s.get()));
             }));
         } else if (setting instanceof IntSetting s) {
@@ -835,7 +990,7 @@ final class HubScreen extends GlassScreen {
     }
 
     void dropdown(float x, float y, float w, float h, float px, String label, Supplier<List<String>> options, Consumer<String> pick) {
-        box(x, y, w, h, 8, Theme.blend(Theme.pill(), Theme.active(), hover("drop/" + x + "," + y, x, y, w, h) * 0.6f), Theme.edge());
+        box(x, y, w, h, 8, Theme.blend(Theme.pill(), Theme.active(), hoverAt(x, y, w, h) * 0.6f), Theme.edge());
         line(label, x + 11, y + h / 2, px, Theme.text(), w - 34);
         centered("▼", x + w - 14, y + h / 2, 10, Theme.dim());
         float rx = rootX(x), ry = rootY(y + h + 4), rw = Math.max(110, w * partScale());
@@ -902,6 +1057,7 @@ final class HubScreen extends GlassScreen {
             case AQUASEC -> aquaSec.draw(this);
             case PRIVACY -> PrivacyPanel.draw(this);
             case SHARE -> share.draw(this);
+            case GLASS -> GlassPanel.draw(this);
             default -> {
                 EditBox field = section == ADDONS ? addonSearch : section == PROFILES ? profileName : keySearch;
                 boolean focused = getFocused() == field;
@@ -950,7 +1106,10 @@ final class HubScreen extends GlassScreen {
     }
 
     @Override
-    protected void finishClose() { super.onClose(); }
+    protected void finishClose() {
+        if (back == null) super.onClose();
+        else minecraft.gui.setScreen(back instanceof ModHubScreen hub ? hub.again() : back);
+    }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
@@ -958,6 +1117,8 @@ final class HubScreen extends GlassScreen {
         // then starts its own.
         binding = null;
         editing = null;
+        noting = null;
+        rowsOf = null;
         setFocused(dialog == null ? null : dialog.field(this));
         return super.mouseClicked(e, doubled);
     }
@@ -992,6 +1153,12 @@ final class HubScreen extends GlassScreen {
         }
         if (designer != null && designer.key(e)) return true;
         if (getFocused() instanceof EditBox) {
+            if (getFocused() == note && (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_ESCAPE)) {
+                noting = null;
+                setFocused(null);
+                Config.save();
+                return true;
+            }
             // The menu key may be a letter, and Right Shift types capitals: neither may close the menu here.
             if (getFocused() == profileName && e.key() == InputConstants.KEY_RETURN) { profiles.save(profileName); return true; }
             if (getFocused() == discordId && e.key() == InputConstants.KEY_RETURN) { GeneralPanel.saveId(this); return true; }

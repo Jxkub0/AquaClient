@@ -1,0 +1,41 @@
+/*
+ * Aqua Client — Proprietary Client Build by Jxkub0
+ * Copyright (c) 2026 Jxkub0. All Rights Reserved.
+ *
+ * Unauthorized copying, modification, distribution, or use of this file,
+ * via any medium, is strictly prohibited without prior written permission.
+ */
+package dev.aqua.mixin;
+
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import dev.aqua.VanillaGlass;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Where the game's own buttons, slots and windows turn into glass. */
+@Mixin(GuiGraphicsExtractor.class)
+public abstract class GuiGraphicsMixin {
+    @Inject(method = "blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",
+        at = @At("HEAD"), cancellable = true)
+    private void aqua$sprite(RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, int color, CallbackInfo ci) {
+        if (VanillaGlass.sprite((GuiGraphicsExtractor) (Object) this, sprite, x, y, w, h, color)) ci.cancel();
+    }
+
+    @ModifyVariable(method = "blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V",
+        at = @At("HEAD"), argsOnly = true)
+    private Identifier aqua$window(Identifier texture, RenderPipeline pipeline, Identifier same, int x, int y, float u, float v, int w, int h,
+                                   int srcW, int srcH, int texW, int texH, int color) {
+        return VanillaGlass.picture((GuiGraphicsExtractor) (Object) this, texture, x, y, u, v, w, h, texW, texH);
+    }
+
+    @ModifyVariable(method = "text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;IIIZ)V", at = @At("HEAD"),
+        argsOnly = true, ordinal = 2)
+    private int aqua$ink(int color) { return VanillaGlass.ink(color); }
+}

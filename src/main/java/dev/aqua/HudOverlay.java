@@ -127,6 +127,14 @@ final class HudOverlay {
         @Override public void flip() { config().enabled = !config().enabled; }
     }
 
+    /** Any other visual that lives on the HUD. */
+    record Own(HudVisual visual) implements Item {
+        @Override public String label() { return visual.title; }
+        @Override public Config.HudWidget config() { return visual.place(); }
+        @Override public boolean on() { return visual.isActive(); }
+        @Override public void flip() { visual.toggle(); }
+    }
+
     private static final Config.HudWidget GONE = new Config.HudWidget(0, 0, false);
 
     /** tint: the color of the client a module belongs to, or 0. */
@@ -147,7 +155,10 @@ final class HudOverlay {
     private static final Glass GLASS = new Glass();
     private static final Map<Item, Saying> SAYINGS = new HashMap<>();
     private static List<Item> items = List.of(Widget.values());
-    private static Set<String> pinned = Set.of();
+    /** Those that are on: nothing else is looked at while drawing. */
+    private static Item[] live = {};
+    /** Null until the list was put together once. */
+    private static Set<String> pinned;
     private static long stamp;
     private static float shown = 1;
     private static long last = System.nanoTime();
@@ -161,18 +172,51 @@ final class HudOverlay {
             Identifier.fromNamespaceAndPath("aquaclient", "vignette"), (graphics, delta) -> Vignette.draw(graphics));
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR,
             vanilla -> (graphics, delta) -> { if (!Crosshair.replaced(graphics)) vanilla.extractRenderState(graphics, delta); });
+        HudElementRegistry.attachElementAfter(VanillaHudElements.FOOD_BAR, Identifier.fromNamespaceAndPath("aquaclient", "food"), (graphics, delta) -> FoodDetails.draw(graphics));
+        HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Identifier.fromNamespaceAndPath("aquaclient", "hotbar_keys"), (graphics, delta) -> HotbarKeys.draw(graphics));
+        HudElementRegistry.replaceElement(VanillaHudElements.MOB_EFFECTS, vanilla -> (graphics, delta) -> {
+            if (!EffectList.replaces || Panic.hudHidden()) vanilla.extractRenderState(graphics, delta);
+        });
+        tweakable(VanillaHudElements.OVERLAY_MESSAGE, 0);
+        tweakable(VanillaHudElements.BOSS_BAR, 1);
+        tweakable(VanillaHudElements.TITLE_AND_SUBTITLE, 2);
+        tweakable(VanillaHudElements.SCOREBOARD, 3);
         for (Identifier element : List.of(VanillaHudElements.CHAT, VanillaHudElements.SCOREBOARD))
             HudElementRegistry.replaceElement(element,
                 vanilla -> (graphics, delta) -> { if (!Config.data.safeStream) vanilla.extractRenderState(graphics, delta); });
+    }
+
+    /** Hands a part of the game's HUD to the tweak that is on for it, if any. */
+    private static void tweakable(Identifier element, int slot) {
+        HudElementRegistry.replaceElement(element, vanilla -> (graphics, delta) -> {
+            HudTweak tweak = HudTweak.ON[slot];
+            if (tweak == null || Panic.hidden()) vanilla.extractRenderState(graphics, delta);
+            else tweak.draw(graphics, () -> vanilla.extractRenderState(graphics, delta));
+        });
     }
 
     static long stamp() { return stamp; }
 
     static void tick() {
         stamp++;
-        if (Modules.get() == null || pinned.equals(Config.data.hud.pins.keySet())) return;
+        if (Modules.get() == null) return;
+        if (!Config.data.hud.pins.keySet().equals(pinned)) collect();
+        int on = 0;
+        boolean same = true;
+        for (Item item : items)
+            if (item != Widget.TOASTS && item.on()) {
+                same &= on < live.length && live[on] == item;
+                on++;
+            }
+        if (!same || on != live.length) live = items.stream().filter(item -> item != Widget.TOASTS && item.on()).toArray(Item[]::new);
+    }
+
+    private static void collect() {
         pinned = new HashSet<>(Config.data.hud.pins.keySet());
         List<Item> all = new ArrayList<>(List.of(Widget.values()));
+        Set<HudVisual> named = new HashSet<>();
+        for (Widget w : Widget.values()) if (w.visual() != null) named.add(w.visual());
+        for (Module m : Modules.get().getAll()) if (m instanceof HudVisual v && !named.contains(v)) all.add(new Own(v));
         // A pinned module may belong to an addon that is not installed right now.
         for (String name : Config.data.hud.pins.keySet()) if (Modules.get().get(name) != null) all.add(new Pin(Modules.get().get(name)));
         SAYINGS.keySet().retainAll(all);
@@ -201,7 +245,7 @@ final class HudOverlay {
     private static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         Screen screen = mc.gui.screen();
-        if (mc.player == null || mc.gui.hud.isHidden()) return;
+        if (mc.player == null || mc.gui.hud.isHidden() || Shots.hiding()) return;
         // Chat and chests leave the game visible; every other screen hides the HUD. The editor draws its own copy.
         boolean container = screen instanceof AbstractContainerScreen<?>, chat = screen instanceof ChatScreen;
         if (screen != null && !chat && !container) {
@@ -224,8 +268,8 @@ final class HudOverlay {
         GLASS.alpha = shown;
         graphics.pose().pushMatrix();
         graphics.pose().scale(scale, scale);
-        for (Item item : items)
-            if (item != Widget.TOASTS && item.on()) draw(GLASS, layout(GLASS, item, width / scale, height / scale, false));
+        for (Item item : live)
+            draw(GLASS, layout(GLASS, item, width / scale, height / scale, false));
         graphics.pose().popMatrix();
         GLASS.alpha = 1;
     }

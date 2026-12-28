@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import meteordevelopment.meteorclient.settings.KeybindSetting;
+import meteordevelopment.meteorclient.settings.Setting;
+import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
@@ -63,5 +66,23 @@ final class Binds {
             if (m.keybind != target && m.keybind.isSet() && Visuals.available(m) && m.keybind.toString().equals(wanted.toString()))
                 return new Use(m.title, m.keybind);
         return null;
+    }
+
+    interface Told { void bind(String what, String key, boolean on); }
+
+    /** Every key in use: ours, those of modules, and those that modules that are on have among their options. */
+    static void each(Told to) {
+        to.bind("Open Menu", KeyBinds.OPEN_GUI.getTranslatedKeyMessage().getString(), true);
+        if (Panic.KEY.isSet()) to.bind("Panic" + Panic.guarded(), Panic.KEY.toString(), true);
+        List<Module> all = new ArrayList<>(Modules.get().getAll());
+        all.sort(java.util.Comparator.comparing(m -> m.title));
+        for (Module m : all) {
+            if (!Visuals.available(m)) continue;
+            if (m.keybind.isSet()) to.bind(m.title, m.keybind.toString(), m.isActive());
+            if (!m.isActive()) continue;
+            for (SettingGroup group : m.settings)
+                for (Setting<?> s : group)
+                    if (s instanceof KeybindSetting key && key.get().isSet() && key.isVisible()) to.bind(m.title + ": " + s.title, key.get().toString(), true);
+        }
     }
 }

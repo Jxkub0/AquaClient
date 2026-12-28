@@ -7,6 +7,7 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.Tweaks;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -43,6 +44,7 @@ public abstract class FirstPersonMixin {
         target = "Lnet/minecraft/client/renderer/item/ItemStackRenderState;submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;III)V"))
     private void aqua$item(ItemStackRenderState item, PoseStack pose, SubmitNodeCollector collector, int light, int overlay, int outline,
                            Operation<Void> original, @Local(argsOnly = true) ItemStack stack, @Local(argsOnly = true) InteractionHand hand) {
+        Tweaks.hold(stack, pose);
         if (!FirstPerson.item(stack, hand, pose, collector, light)) original.call(item, pose, collector, light, overlay, outline);
     }
 }

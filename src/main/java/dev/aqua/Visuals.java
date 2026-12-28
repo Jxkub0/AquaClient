@@ -23,6 +23,7 @@ import java.util.Set;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
+import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import net.minecraft.nbt.CompoundTag;
@@ -32,7 +33,7 @@ import net.minecraft.nbt.Tag;
 /** The Visuals tab: our own effects, plus the Meteor modules that already do a job a visual could do. */
 public final class Visuals {
     public enum Group {
-        HUD("HUD Widgets"), MODELS("Models"), WORLD("World & Combat"), FIRST_PERSON("First Person"), ATMOSPHERE("Atmosphere"), SOCIAL("Discord");
+        HUD("HUD Widgets"), MODELS("Models"), WORLD("World & Combat"), FIRST_PERSON("First Person"), ATMOSPHERE("Atmosphere"), INTERFACE("Interface"), SOCIAL("Discord");
 
         final String label;
 
@@ -73,6 +74,10 @@ public final class Visuals {
             new JumpRings(), new TargetHalo(), new LightTrail(), new HitSparks(),
             new CustomFov(), new LowFire(), new Crosshair(), new Vignette(),
             new Fireflies(), new Drift(), new ColorGrading(), new MotionBlur(), new MusicHud(), new DiscordPresence()));
+        OWN.addAll(Pill.all());
+        OWN.addAll(List.of(new ClickRate(), new ReachPill(), new ComboPill(), new ItemCounter(), new ArmorStatus(), new EffectList(), new ToggleMove(),
+            new CheatSheet()));
+        OWN.addAll(Tweaks.all());
         OWN.addAll(Nova.create());
         for (Visual v : OWN) Modules.get().add(v);
     }
@@ -113,7 +118,7 @@ public final class Visuals {
     /** Null for what belongs to both: the HUD, Discord and those Meteor modules that Yart has no version of. */
     static VisualSource sourceOf(Module m) {
         if (m instanceof Nova) return VisualSource.YART;
-        if (m instanceof HudVisual || m instanceof DiscordPresence || m instanceof Crosshair || m instanceof Vignette) return null;
+        if (m instanceof Visual own && own.common() || m instanceof DiscordPresence || m instanceof Crosshair || m instanceof Vignette) return null;
         return m instanceof Visual || SAME.containsKey(m.name) || m.name.equals("esp") ? VisualSource.METEOR : null;
     }
 
@@ -205,10 +210,34 @@ public final class Visuals {
         settle();
         Modules.get().get(MusicHud.class).tick();
         Modules.get().get(DiscordPresence.class).tick();
-        // One visual a tick instead of all of them at once: writing them all down took longer than a frame.
+        // A few at a time, and only by their sum: writing one down to compare it took longer than drawing a frame.
         if (OWN.isEmpty()) return;
-        Visual next = OWN.get(++ticks % OWN.size());
-        if (!state(next).equals(Config.data.visuals.get(next.name))) Config.save();
+        if (sums == null) {
+            sums = new int[OWN.size()];
+            if (Config.outdated) Config.save();
+        }
+        for (int i = 0; i < 4; i++) {
+            int next = ++ticks % OWN.size(), sum = sum(OWN.get(next));
+            if (sum == sums[next]) continue;
+            boolean known = sums[next] != 0;
+            sums[next] = sum;
+            if (known) Config.save();
+        }
+    }
+
+    private static int[] sums;
+
+    /** Differs as soon as anything about it does; never 0. */
+    private static int sum(Visual v) {
+        int sum = v.isActive() ? 7 : 3;
+        sum = 31 * sum + v.keybind.hashCode();
+        sum = 31 * sum + (v.toggleOnBindRelease ? 1 : 0) + (v.chatFeedback ? 2 : 0) + (v.favorite ? 4 : 0);
+        for (SettingGroup group : v.settings)
+            for (Setting<?> s : group) {
+                Object value = s.get();
+                sum = 31 * sum + (value instanceof SettingColor c ? c.getPacked() * 2 + (c.rainbow ? 1 : 0) : value == null ? 0 : value.hashCode());
+            }
+        return sum == 0 ? 1 : sum;
     }
 
     /** Puts the live state into the config, just before that is written. */

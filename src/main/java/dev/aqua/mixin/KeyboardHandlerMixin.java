@@ -22,6 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardHandlerMixin {
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void aqua$panicKey(long window, int action, KeyEvent event, CallbackInfo ci) {
+        if (action == InputConstants.RELEASE) Panic.released(event);
         if (action == InputConstants.PRESS && (Panic.pressed(event) || SafeMode.pressed(event))) ci.cancel();
     }
 }

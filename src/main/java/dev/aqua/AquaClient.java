@@ -29,10 +29,14 @@ public class AquaClient implements ClientModInitializer {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(Identifier.fromNamespaceAndPath("aquaclient", "text"),
             (ResourceManagerReloadListener) manager -> Glass.forget());
         AutoPanic.register();
+        PauseHub.register();
         ProfileStore.refresh();
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.flush());
         // First launch: show the wizard once over the title screen.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            Panic.tick(mc);
+            Shots.tick();
+            Quality.tick(mc);
             Visuals.tick();
             Toasts.tick();
             HudOverlay.tick();

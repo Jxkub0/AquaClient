@@ -7,6 +7,7 @@
  */
 package dev.aqua;
 
+import net.minecraft.client.multiplayer.ServerData;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.components.EditBox;
@@ -114,6 +115,80 @@ abstract class Dialog {
         void enter(HubScreen s) {
             s.closeDialog();
             if (!parcel.changes().isEmpty()) Share.apply(parcel);
+        }
+    }
+
+    /** A crosshair of your own gets a name. */
+    static final class CrosshairName extends Dialog {
+        private static final int MOST = 9;
+        private final Crosshair crosshair;
+        private String problem = "";
+
+        CrosshairName(Crosshair crosshair) { this.crosshair = crosshair; }
+
+        @Override EditBox field(HubScreen s) { return s.fileName; }
+
+        @Override
+        void draw(HubScreen s) {
+            float y = pane(s, 440, 176, "Save Crosshair Preset");
+            s.field(s.fileName, "Preset name...", 448, y + 52, 392, 36, 16);
+            String name = s.fileName.getValue().strip();
+            s.fitted(!problem.isEmpty() ? problem : Config.data.crosshairs.containsKey(name) ? "Replaces the one you have under this name" : "Right-click a preset later to delete it",
+                644, y + 104, 13, problem.isEmpty() ? Theme.faint() : Theme.AMBER, 400);
+            s.button(448, y + 124, 190, 34, "Cancel", false, s::closeDialog);
+            s.button(650, y + 124, 190, 34, "Save", true, () -> enter(s));
+        }
+
+        @Override
+        void enter(HubScreen s) {
+            String name = s.fileName.getValue().strip();
+            problem = !ProfileStore.valid(name) ? name.isEmpty() ? "Type a name first" : "Use letters, numbers, spaces, - and _"
+                : !Config.data.crosshairs.containsKey(name) && Config.data.crosshairs.size() >= MOST ? "No room for more than " + MOST + ", delete one first" : "";
+            if (!problem.isEmpty()) return;
+            Config.data.crosshairs.put(name, crosshair.snapshot());
+            Config.save();
+            s.closeDialog();
+            Toasts.push("crosshair", "Crosshair \"" + name + "\" saved", Toasts.Kind.GOOD);
+        }
+    }
+
+    /** The servers that load a profile by themselves. */
+    static final class Servers extends Dialog {
+        private final String profile;
+
+        Servers(String profile) { this.profile = profile; }
+
+        static List<String> of(String profile) {
+            return Config.data.serverProfiles.entrySet().stream().filter(e -> e.getValue().equalsIgnoreCase(profile)).map(java.util.Map.Entry::getKey).toList();
+        }
+
+        @Override EditBox field(HubScreen s) { return s.serverList; }
+
+        @Override
+        void draw(HubScreen s) {
+            float y = pane(s, 560, 206, "Load \"" + profile + "\" on These Servers");
+            s.fitted("Addresses or domains, with commas between them. mc.net also covers play.mc.net.", 644, y + 54, 13, Theme.dim(), 520);
+            // While streaming, addresses are nobody's business.
+            if (Config.data.safeStream) s.fitted("Hidden while Safe Stream is on", 644, y + 92, 15, Theme.faint(), 500);
+            else s.field(s.serverList, "play.example.net, mc.example.org", 388, y + 74, 512, 36, 15);
+            ServerData here = net.minecraft.client.Minecraft.getInstance().getCurrentServer();
+            if (here != null && !Config.data.safeStream) s.button(388, y + 118, 512, 28, "Add the Server You Are On", false, () -> {
+                String now = s.serverList.getValue().strip();
+                s.serverList.setValue(now.isEmpty() ? here.ip : now + ", " + here.ip);
+            });
+            s.button(388, y + 156, 250, 34, "Cancel", false, s::closeDialog);
+            s.button(650, y + 156, 250, 34, "Save", true, () -> enter(s));
+        }
+
+        @Override
+        void enter(HubScreen s) {
+            if (!Config.data.safeStream) {
+                Config.data.serverProfiles.values().removeIf(profile::equalsIgnoreCase);
+                // One server has one profile: the last word counts.
+                for (String server : AutoPanic.words(s.serverList.getValue())) Config.data.serverProfiles.put(server, profile);
+                Config.save();
+            }
+            s.closeDialog();
         }
     }
 

@@ -42,6 +42,9 @@ public abstract class Visual extends Module {
     @Override
     public CompoundTag toTag() { return null; }
 
+    /** Whether it belongs to neither set of visuals but to both, see Visuals.sourceOf. */
+    boolean common() { return false; }
+
     /** The panic key hides every effect in the world and on the screen. */
     protected static boolean hidden() { return Panic.hidden(); }
 

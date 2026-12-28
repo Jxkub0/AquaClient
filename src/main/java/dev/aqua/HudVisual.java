@@ -23,7 +23,27 @@ abstract class HudVisual extends Visual {
     final Setting<Double> scale = number("scale", "Size of the widget.", 1, 0.5, 2);
     final Setting<Double> opacity = number("opacity", "How solid the glass and text are.", 1, 0.1, 1);
 
-    HudVisual(String name, String description) { super(Visuals.Group.HUD, name, description); }
+    HudVisual(String name, String description) {
+        super(Visuals.Group.HUD, name, description);
+        ((dev.aqua.mixin.ModuleTitle) this).aqua$setTitle(title.replace("Fps", "FPS").replace("Cps", "CPS").replace("Tps", "TPS").replace("Hud", "HUD").replace(" Display", ""));
+    }
+
+    /** Where it is until somebody moves it, see Config.Hud.widgets. */
+    private float homeX = 0.5f, homeY = 0.5f;
+
+    void home(float x, float y) {
+        homeX = x;
+        homeY = y;
+    }
+
+    /** Its place, for those that HudOverlay.Widget does not name one by one. */
+    Config.HudWidget place() {
+        Config.HudWidget place = Config.data.hud.widgets.get(name);
+        if (place == null) Config.data.hud.widgets.put(name, place = new Config.HudWidget(homeX, homeY));
+        return place;
+    }
+
+    @Override boolean common() { return true; }
 
     /** The size at scale 1, in menu units. preview: the editor needs something to show. */
     abstract float width(Glass p, boolean preview);

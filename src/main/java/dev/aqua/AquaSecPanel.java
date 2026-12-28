@@ -31,7 +31,7 @@ final class AquaSecPanel {
         return key;
     }
 
-    private static final float W = 326, H = 48, X = 142, COLUMN = 339, TOP = 380, PITCH = 53;
+    private static final float W = 326, H = 42, X = 142, COLUMN = 339, TOP = 406, PITCH = 47;
 
     void draw(HubScreen s) {
         panicRow(s);
@@ -42,28 +42,47 @@ final class AquaSecPanel {
             return;
         }
         s.fitted("Powered by OpSec " + AquaSec.version() + " by Aurick (GPL-3.0) • Rejoin the server after changing anything",
-            644, 364, 13, Theme.dim(), 980);
+            644, 393, 13, Theme.dim(), 980);
         for (int i = 0; i < OPTIONS.length; i++) {
             Option o = OPTIONS[i];
             String manager = AquaSec.managedBy(o.key);
             boolean on = AquaSec.on(o.key);
-            card(s, "sec/" + o.key, X + i % 3 * COLUMN, TOP + i / 3 * PITCH, o.title,
+            card(s, o.key, X + i % 3 * COLUMN, TOP + i / 3 * PITCH, o.title,
                 manager == null ? o.hint : "Managed by " + manager, on,
                 manager == null ? () -> AquaSec.set(o.key, !on) : null);
         }
-        float y = TOP + 4 * PITCH + 4;
+        float y = TOP + 4 * PITCH + 3;
         modes(s, X, y, "Server Packs", "packStripMode", new String[] {"MANUAL", "ASK", "ALWAYS_ON"}, "Manual", "Ask", "Strip");
         modes(s, X + COLUMN, y, "Chat Signing", "signingMode", new String[] {"SIGN", "OFF"}, "Sign", "Off");
         if (AquaSec.on(AquaSec.MAIN)) fixed(s, X + 2 * COLUMN, y, "Visible Mods", "None while spoofing");
         else modes(s, X + 2 * COLUMN, y, "Visible Mods", "whitelistMode", new String[] {"AUTO", "CUSTOM"}, "Auto", "Custom");
     }
 
+    private static final String[] GUARD = {"Fires at once, on a single press", "The key does nothing until you unlock it", "Two quick taps, so one by accident does nothing",
+        "Hold it for a second, a bar shows how long"};
+
+    /** Against pressing it by accident. */
+    private void guardRow(HubScreen s) {
+        Config.PanicGuard guard = Config.data.panicGuard;
+        boolean locked = guard != Config.PanicGuard.OFF;
+        if (locked) s.glow(X, 347, 1004, 36, 12, Theme.accent());
+        s.box(X, 347, 1004, 36, 12, Theme.pill(), locked ? Theme.specular() : Theme.edge());
+        s.icon("Lock", X + 14, 365, locked ? Theme.accent() : Theme.faint());
+        s.line("Panic Lock", X + 36, 365, 15, Theme.text(), 90);
+        s.line(GUARD[guard.ordinal()] + (locked ? " • once hidden, one press brings all back" : ""), X + 126, 365, 12, Theme.dim(), 456);
+        s.segments(X + 596, 365 - 13.5f * GlassScreen.sizeFactor(), 396, guard.ordinal(), i -> {
+            Config.data.panicGuard = Config.PanicGuard.values()[i];
+            Config.save();
+        }, "Off", "Ignore Key", "Double-Tap", "Hold 1 s");
+    }
+
     private void panicRow(HubScreen s) {
+        guardRow(s);
         boolean waiting = s.isBinding(Panic.KEY);
         s.box(X, 300, W, H, 12, Theme.pill(), waiting ? Theme.specular() : Theme.edge());
-        s.line("Panic / Hide Key", X + 14, 316, 15, Theme.text(), 150);
-        s.line("Hides Aqua, again restores", X + 14, 335, 12, Theme.dim(), 156);
-        s.button(X + 176, 309, 138, 30, waiting ? "Press a key..." : Panic.KEY.toString(), waiting,
+        s.line("Panic / Hide Key", X + 14, 314, 15, Theme.text(), 150);
+        s.line("Hides Aqua, again restores", X + 14, 331, 12, Theme.dim(), 156);
+        s.button(X + 176, 306, 138, 30, waiting ? "Press a key..." : Panic.KEY.toString(), waiting,
             () -> s.bind(Panic.KEY, Panic::rebound));
         card(s, "sec/panicHud", X + COLUMN, 300, "Hide HUD on Panic", "Also hides the HUD widgets",
             Config.data.hideHudOnPanic, () -> {
@@ -71,7 +90,7 @@ final class AquaSecPanel {
                 Config.save();
             });
         if (AquaSec.available())
-            s.button(X + 2 * COLUMN, 306, W, 36, "Accounts & Mod List", false, () -> s.show(AquaSec.screen(s)));
+            s.button(X + 2 * COLUMN, 303, W, 36, "Accounts & Mod List", false, () -> s.show(AquaSec.screen(s)));
     }
 
     /** A setting that is on or off. Without an action it is only shown. */
@@ -80,8 +99,8 @@ final class AquaSecPanel {
         s.box(x, y, W, H, 12, Theme.blend(Theme.pill(), Theme.active(), over * 0.6f),
             Theme.blend(Theme.edge(), Theme.specular(), over * 0.5f));
         float room = W - 40 - 37 * f;
-        s.line(title, x + 14, y + 16, 15, action == null ? Theme.dim() : Theme.text(), room);
-        s.line(hint, x + 14, y + 35, 12, Theme.dim(), room);
+        s.line(title, x + 14, y + 14, 15, action == null ? Theme.dim() : Theme.text(), room);
+        s.line(hint, x + 14, y + 31, 12, Theme.dim(), room);
         s.toggle(key, x + W - 14 - 37 * f, y + H / 2 - 10 * f, on);
         if (action != null) s.click(x, y, W, H, action);
     }

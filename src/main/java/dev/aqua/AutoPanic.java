@@ -35,8 +35,22 @@ final class AutoPanic {
             playing = !mc.isLocalServer();
             SEEN.clear();
             ServerData server = mc.getCurrentServer();
+            String profile = playing && server != null && !Panic.hidden() ? profileFor(server.ip) : null;
+            if (profile != null) ProfileStore.load(profile);
             if (playing && Config.data.panicOnJoin && server != null && listed(server.ip, words(Config.data.panicServers))) go("this server is on your list");
         });
+    }
+
+    /** The profile that belongs to this server, or null. Its own address comes before that of a whole domain. */
+    static String profileFor(String address) {
+        String found = null;
+        int best = -1;
+        for (var entry : Config.data.serverProfiles.entrySet()) {
+            if (entry.getKey().length() <= best || !listed(address, List.of(entry.getKey())) || ProfileStore.existing(entry.getValue()) == null) continue;
+            best = entry.getKey().length();
+            found = ProfileStore.existing(entry.getValue());
+        }
+        return found;
     }
 
     static List<String> words(String list) {

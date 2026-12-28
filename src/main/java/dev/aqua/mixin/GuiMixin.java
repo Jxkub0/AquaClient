@@ -9,6 +9,8 @@ package dev.aqua.mixin;
 
 import dev.aqua.AquaClient;
 import dev.aqua.Panic;
+import dev.aqua.VanillaGlass;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,4 +30,7 @@ public abstract class GuiMixin {
             ((Gui) (Object) this).setScreen(AquaClient.screen());
         }
     }
+
+    @Inject(method = "extractRenderState", at = @At("HEAD"))
+    private void aqua$begin(DeltaTracker delta, boolean level, boolean loaded, CallbackInfo ci) { VanillaGlass.begin(); }
 }

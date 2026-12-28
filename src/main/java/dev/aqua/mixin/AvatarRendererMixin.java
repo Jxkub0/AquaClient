@@ -7,6 +7,8 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.Tweaks;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.aqua.n55.AvatarExtrasLayer;
 import dev.aqua.n55.Character3D;
@@ -59,5 +61,10 @@ public abstract class AvatarRendererMixin extends LivingEntityRenderer<Avatar, A
         if (character.piece(part) == null) return;
         CharacterRenderer.submitArm(character, part, arm, pose, collector, light);
         ci.cancel();
+    }
+
+    @Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Avatar;D)Z", at = @At("RETURN"), cancellable = true)
+    private void aqua$ownName(Avatar avatar, double distance, CallbackInfoReturnable<Boolean> cir) {
+        if (!cir.getReturnValueZ() && Tweaks.ownName(avatar)) cir.setReturnValue(true);
     }
 }

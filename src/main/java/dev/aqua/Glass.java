@@ -16,11 +16,10 @@ import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
-import org.joml.Matrix3x2f;
 
 /** The Liquid Glass painter, shared by the screens and the in-game HUD. */
 final class Glass {
-    private static final Style FONT = Style.EMPTY.withFont(
+    static final Style FONT = Style.EMPTY.withFont(
         new FontDescription.Resource(Identifier.fromNamespaceAndPath("aquaclient", "ui")));
 
     /** Set by the owner at the start of every frame. */
@@ -30,6 +29,8 @@ final class Glass {
     /** Corner Rounding for what is drawn next, or below 0 for that of the settings. */
     float corner = -1;
     boolean border = true;
+    /** The border's width, in the units things are drawn in. */
+    float band = 1;
 
     static boolean still() { return Config.data.reduceMotion || !Config.data.transitions; }
 
@@ -59,45 +60,49 @@ final class Glass {
         if (!border) edge = 0;
         if (w <= 0 || h <= 0 || (fill | edge) >>> 24 == 0) return;
         int side = faded(edge), top = edge != 0 && Theme.liquid() ? faded(Theme.specular()) : side;
-        g.guiRenderState.addGuiElement(GlassShape.pane(new Matrix3x2f(g.pose()), guiScale(), x, y, w, h, rounded(r), 1,
+        g.guiRenderState.addGuiElement(GlassShape.pane(g.pose(), guiScale(), x, y, w, h, rounded(r), band,
             faded(fill), side, top, scissor()));
     }
 
     /** A circle that is not filled. */
     void ring(float cx, float cy, float radius, float thick, int color) {
         int c = faded(color);
-        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.pane(new Matrix3x2f(g.pose()), guiScale(), cx - radius, cy - radius,
+        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.pane(g.pose(), guiScale(), cx - radius, cy - radius,
             2 * radius, 2 * radius, radius, thick, c & 0xFFFFFF, c, c, scissor()));
     }
 
     void stroke(float x0, float y0, float x1, float y1, float width, int color) {
         int c = faded(color);
         if (c >>> 24 != 0 && (x0 != x1 || y0 != y1))
-            g.guiRenderState.addGuiElement(GlassShape.line(new Matrix3x2f(g.pose()), x0, y0, x1, y1, width, c, scissor()));
+            g.guiRenderState.addGuiElement(GlassShape.line(g.pose(), x0, y0, x1, y1, width, c, scissor()));
     }
 
     void glow(float x, float y, float w, float h, float r, int color, int layers) {
         int c = faded(color);
         if (!Theme.liquid() || c >>> 24 == 0) return;
-        g.guiRenderState.addGuiElement(GlassShape.glow(new Matrix3x2f(g.pose()), x, y, w, h, rounded(r), 2 * layers + 1, layers, c, scissor()));
+        g.guiRenderState.addGuiElement(GlassShape.glow(g.pose(), x, y, w, h, rounded(r), 2 * layers + 1, layers, c, scissor()));
     }
 
     /** Soft ambient light. */
     void orb(float cx, float cy, float radius, int color) {
         int c = faded(color);
         if (!Theme.liquid() || c >>> 24 == 0) return;
-        g.guiRenderState.addGuiElement(GlassShape.orb(new Matrix3x2f(g.pose()), cx, cy, radius, c, scissor()));
+        g.guiRenderState.addGuiElement(GlassShape.orb(g.pose(), cx, cy, radius, c, scissor()));
     }
 
     /** A small picture out of rectangles: left, top, right and bottom of each. */
     void cells(float x, float y, float size, byte[] cells, int color) {
         int c = faded(color);
-        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.cells(new Matrix3x2f(g.pose()).translate(x, y).scale(size), cells, c, scissor()));
+        if (c >>> 24 == 0) return;
+        g.pose().pushMatrix();
+        g.pose().translate(x, y).scale(size);
+        g.guiRenderState.addGuiElement(GlassShape.cells(g.pose(), cells, c, scissor()));
+        g.pose().popMatrix();
     }
 
     void vignette(float w, float h, float depth, int color) {
         int c = faded(color);
-        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.vignette(new Matrix3x2f(g.pose()), w, h, depth, c));
+        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.vignette(g.pose(), w, h, depth, c));
     }
 
     // ---- text ----
@@ -105,6 +110,7 @@ final class Glass {
     private static final class Written {
         final FormattedCharSequence shape;
         final int width;
+        private GlyphRun[] runs;
         /** The last time it had to be cut. */
         float cutPx, cutMax;
         String cut;
@@ -112,6 +118,12 @@ final class Glass {
         Written(String s) {
             shape = Component.literal(s).withStyle(FONT).getVisualOrderText();
             width = Minecraft.getInstance().font.width(shape);
+        }
+
+        /** The letters as one mesh for each texture they are on, usually a single one. */
+        GlyphRun[] runs() {
+            if (runs == null || GlyphRun.gone(runs)) runs = GlyphRun.of(shape);
+            return runs;
         }
     }
 
@@ -128,7 +140,12 @@ final class Glass {
     }
 
     /** The font may be another one after a resource reload. */
-    static void forget() { WRITTEN.clear(); }
+    static void forget() {
+        WRITTEN.clear();
+        GlassShape.forget();
+        GlyphRun.forget();
+        WindowSkin.forget();
+    }
 
     float textWidth(String s, float px) { return written(s).width * px * Config.data.fontSize / 176f; }
 
@@ -140,7 +157,7 @@ final class Glass {
         g.pose().pushMatrix();
         g.pose().translate(x, cy - 4.5f * k);
         g.pose().scale(k, k);
-        g.text(Minecraft.getInstance().font, written(s).shape, 0, 0, c, false);
+        for (GlyphRun run : written(s).runs()) g.guiRenderState.addGuiElement(run.at(g.pose(), c, scissor()));
         g.pose().popMatrix();
     }
 

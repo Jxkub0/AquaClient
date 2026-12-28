@@ -96,7 +96,13 @@ public final class Theme {
     static int text() { return light() ? 0xFF14202B : WHITE; }
     static int dim() { return alpha(text(), 0.72f); }
     static int faint() { return alpha(text(), 0.45f); }
-    static int panel() { return glass(pick(0x8CF4F8FC, 0x80101620, 0x30DDE6F0), 0xE0); }
+    /** Denser while there is no blur behind it that would keep words readable. */
+    static int panel() {
+        int glass = glass(pick(0x8CF4F8FC, 0x80101620, 0x30DDE6F0), 0xE0);
+        return Quality.dropped() ? dense(glass) : glass;
+    }
+
+    static int dense(int glass) { return Math.min(0xE0, (glass >>> 24) * 3 / 2 + 0x18) << 24 | glass & 0xFFFFFF; }
     static int pill() { return glass(pick(0x45FFFFFF, 0x28485868, 0x1FFFFFFF), 0x90); }
     static int active() { return glass(pick(0x80FFFFFF, 0x507A8A9C, 0x40FFFFFF), 0xB0); }
     static int popup() { return pick(0xD8F4F8FC, 0xD8141C26, 0xCC2A343F); }

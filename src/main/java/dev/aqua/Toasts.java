@@ -142,6 +142,8 @@ public final class Toasts {
         float ms = Math.min(100, (now - last) / 1e6f);
         last = now;
         receive();
+        if (Shots.hiding()) return;
+        if (Panic.holding() > 0.12f) hold(graphics, Panic.holding());
         if (LIVE.isEmpty()) return;
 
         float window = Math.min(graphics.guiWidth() / 1288f, graphics.guiHeight() / 724f);
@@ -174,6 +176,20 @@ public final class Toasts {
         GLASS.corner = -1;
         GLASS.border = true;
         LIVE.removeIf(t -> t.leaving && t.shown <= 0);
+    }
+
+    /** The panic key is locked and has to be held: how far that is. */
+    private static void hold(GuiGraphicsExtractor graphics, float done) {
+        float window = Math.min(graphics.guiWidth() / 1288f, graphics.guiHeight() / 724f), x = graphics.guiWidth() / window / 2 - 105, y = graphics.guiHeight() / window * 0.62f;
+        GLASS.g = graphics;
+        graphics.nextStratum();
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(window, window);
+        GLASS.box(x, y, 210, 40, 14, Theme.popup(), Theme.specular());
+        GLASS.centered("Keep holding to panic", x + 105, y + 15, 14, Theme.text());
+        GLASS.box(x + 16, y + 28, 178, 4, 2, Theme.pill(), 0);
+        GLASS.box(x + 16, y + 28, 178 * done, 4, 2, Theme.alpha(Theme.accent(), 0.9f), 0);
+        graphics.pose().popMatrix();
     }
 
     /** Left, middle or right of the box, which is on that side of the screen unless told otherwise. */

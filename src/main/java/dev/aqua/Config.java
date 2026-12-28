@@ -50,6 +50,10 @@ public final class Config {
     public enum Aware { SHOW, DIM, HIDE }
     /** How the module list shows which client a module belongs to. */
     public enum Mark { BAR, BADGE, TEXT, OFF }
+    /** How much the glass may cost. AUTO goes by the graphics chip, see Quality. */
+    public enum GlassQuality { AUTO, ULTRA, BALANCED, LITE }
+    /** What it takes to panic: IGNORE switches the key off altogether. */
+    public enum PanicGuard { OFF, IGNORE, DOUBLE_TAP, HOLD }
 
     /** A part of the menu, in canvas units. */
     public static final class Zone {
@@ -161,6 +165,8 @@ public final class Config {
         public HudWidget coordinates = new HudWidget(0.009f, 0.114f, false);
         /** Modules with a pill of their own, by name. */
         public Map<String, HudWidget> pins = new LinkedHashMap<>();
+        /** Where the Mod Hub's widgets are, by module name; those never moved are not listed. */
+        public Map<String, HudWidget> widgets = new LinkedHashMap<>();
         public int toastLimit = 5;
         public Mark clientMark = Mark.BAR;
         public int meteorColor = 0x913DE2, yartColor = 0xFFB648, aquaColor = 0x5FE3F5;
@@ -183,6 +189,7 @@ public final class Config {
                 now[i].place(fresh[i].x, fresh[i].y);
                 now[i].resetStyle();
             }
+            widgets.clear();
             int row = 0;
             for (HudWidget pin : pins.values()) {
                 pin.place(0.5f, Math.max(0, 0.8f - row++ % 12 * 0.05f));
@@ -206,6 +213,9 @@ public final class Config {
             if (pins == null) pins = new LinkedHashMap<>();
             pins.values().removeIf(Objects::isNull);
             for (HudWidget pin : pins.values()) pin.sanitize(new HudWidget(0.5f, 0.8f));
+            if (widgets == null) widgets = new LinkedHashMap<>();
+            widgets.values().removeIf(Objects::isNull);
+            for (HudWidget widget : widgets.values()) widget.sanitize(new HudWidget(0.5f, 0.5f));
             toastLimit = Math.clamp(toastLimit, 1, 10);
             if (clientMark == null) clientMark = Mark.BAR;
             if (withChat == null) withChat = Aware.DIM;
@@ -268,6 +278,22 @@ public final class Config {
         public boolean uiSounds;
         public float uiVolume = 0.5f;
 
+        // ---- glass over Minecraft's own interface ----
+        public boolean glassUi = true, glassContainers = true, glassHotbar = true, glassTooltips = true, glassBossBar = true,
+            glassTabList = true, glassMenus = true, menuOrbs = true, pauseHubButton = true;
+        public GlassQuality glassQuality = GlassQuality.AUTO;
+        /** Without blur and moving lights for as long as the game runs slower than this. */
+        public boolean autoLite;
+        public int autoLiteFps = 45;
+        public boolean cleanScreenshots;
+        /** Your own looks from the Crosshair Designer, by name. */
+        public Map<String, JsonObject> crosshairs = new LinkedHashMap<>();
+        /** A line about a module, by its name. */
+        public Map<String, String> notes = new HashMap<>();
+        /** Which profile is loaded where, by server address. */
+        public Map<String, String> serverProfiles = new LinkedHashMap<>();
+        public PanicGuard panicGuard = PanicGuard.OFF;
+
         // ---- privacy ----
         /** Servers that are joined without a warning, see PreJoinScreen. */
         public Set<String> trustedServers = new LinkedHashSet<>();
@@ -318,6 +344,15 @@ public final class Config {
             uiVolume = range(uiVolume, 0, 1, 0.5f);
             if (trustedServers == null) trustedServers = new LinkedHashSet<>();
             trustedServers.removeIf(Objects::isNull);
+            if (glassQuality == null) glassQuality = GlassQuality.AUTO;
+            autoLiteFps = Math.clamp(autoLiteFps, 15, 120);
+            if (crosshairs == null) crosshairs = new LinkedHashMap<>();
+            crosshairs.values().removeIf(Objects::isNull);
+            if (notes == null) notes = new HashMap<>();
+            notes.values().removeIf(note -> note == null || note.isBlank());
+            if (serverProfiles == null) serverProfiles = new LinkedHashMap<>();
+            serverProfiles.values().removeIf(Objects::isNull);
+            if (panicGuard == null) panicGuard = PanicGuard.OFF;
             panicServers = text(panicServers);
             staffNames = text(staffNames);
         }
@@ -340,11 +375,16 @@ public final class Config {
         return data.name.isBlank() ? Minecraft.getInstance().getUser().getName() : data.name;
     }
 
+    /** The file still has names of an older version and is written anew once the modules are there. */
+    static boolean outdated;
+
     static void load() {
         if (!Files.exists(FILE)) return;
         boolean intact = false;
         try {
-            JsonObject json = JsonParser.parseString(renamed(Files.readString(FILE))).getAsJsonObject();
+            String text = Files.readString(FILE), current = renamed(text);
+            outdated = !current.equals(text);
+            JsonObject json = JsonParser.parseString(current).getAsJsonObject();
             intact = dropUnreadable(json);
             data = parse(json);
         } catch (IOException | RuntimeException e) {
@@ -388,7 +428,8 @@ public final class Config {
 
     /** Who you are and what keeps you safe is nobody's business: profiles, backups of others and share codes never change it. */
     static final Set<String> PRIVATE = Set.of("name", "setupCompleted", "trustedServers", "safeStream", "panicOnJoin", "panicOnKick",
-        "panicOnStaff", "panicServers", "staffNames", "recent", "lastProfile");
+        "panicOnStaff", "panicServers", "staffNames", "recent", "lastProfile", "notes", "serverProfiles", "panicGuard", "glassQuality",
+        "autoLite", "autoLiteFps");
 
     /** The live settings as JSON, for a profile. */
     static JsonObject snapshot() {
@@ -452,6 +493,8 @@ public final class Config {
         data.animatedOrbs = fresh.animatedOrbs;
         data.transitions = fresh.transitions;
         data.reduceMotion = fresh.reduceMotion;
+        data.glassUi = data.glassContainers = data.glassHotbar = data.glassTooltips = data.glassBossBar = data.glassTabList = data.glassMenus
+            = data.menuOrbs = true;
         data.starredOnly = data.activeOnly = data.searchEverywhere = data.hideSourceSwitch = false;
         data.hud.resetPositions();
         save();

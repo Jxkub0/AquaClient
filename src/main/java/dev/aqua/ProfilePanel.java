@@ -53,7 +53,7 @@ final class ProfilePanel {
         ProfileStore.save(old == null ? name : old);
     }
 
-    void draw(GlassScreen s, EditBox field, boolean focused) {
+    void draw(HubScreen s, EditBox field, boolean focused) {
         if (!started) {
             started = true;
             ProfileStore.notice = "";
@@ -80,15 +80,22 @@ final class ProfilePanel {
         if (maxRow > 0) s.box(1156, 380 + 232f * row / maxRow, 4, 40, 2, Theme.active(), Theme.edge());
     }
 
-    private void card(GlassScreen s, EditBox field, ProfileStore.Profile p, float y) {
+    private void card(HubScreen s, EditBox field, ProfileStore.Profile p, float y) {
         boolean readable = p.active() >= 0;
         s.box(142, y, 1004, 48, 12, Theme.pill(), Theme.specular());
-        s.line(p.name(), 158, y + 16, 17, readable ? Theme.text() : Theme.faint(), 620);
+        s.line(p.name(), 158, y + 16, 17, readable ? Theme.text() : Theme.faint(), 510);
         s.line((readable ? p.active() + (p.active() == 1 ? " module on" : " modules on") : "Unreadable file")
-            + " • " + DATE.format(Instant.ofEpochMilli(p.saved())), 158, y + 35, 13, Theme.dim(), 620);
+            + " • " + DATE.format(Instant.ofEpochMilli(p.saved())), 158, y + 35, 13, Theme.dim(), 510);
         // Picking a profile puts its name in the box, ready to save over.
-        s.click(142, y, 660, 48, () -> field.setValue(p.name()));
+        s.click(142, y, 540, 48, () -> field.setValue(p.name()));
         if (readable) {
+            int servers = 0;
+            for (String on : Config.data.serverProfiles.values()) if (on.equalsIgnoreCase(p.name())) servers++;
+            s.button(690, y + 9, 118, 30, servers == 0 ? "Auto-Load..." : servers == 1 ? "On 1 server" : "On " + servers + " servers", servers > 0, () -> {
+                confirming = "";
+                s.serverList.setValue(String.join(", ", Dialog.Servers.of(p.name())));
+                s.ask(new Dialog.Servers(p.name()));
+            });
             s.button(816, y + 9, 96, 30, "Load", false, () -> {
                 confirming = "";
                 ProfileStore.load(p.name());
@@ -100,7 +107,10 @@ final class ProfilePanel {
         }
         boolean asking = confirming.equals("delete:" + p.name());
         s.button(1038, y + 9, 96, 30, asking ? "Confirm" : "Delete", asking, () -> {
-            if (confirmed("delete:" + p.name())) ProfileStore.delete(p.name());
+            if (confirmed("delete:" + p.name())) {
+                ProfileStore.delete(p.name());
+                Config.data.serverProfiles.values().removeIf(p.name()::equalsIgnoreCase);
+            }
         });
     }
 }

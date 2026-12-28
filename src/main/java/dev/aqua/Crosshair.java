@@ -7,6 +7,8 @@
  */
 package dev.aqua;
 
+import com.google.gson.JsonObject;
+import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.events.entity.player.AttackEntityEvent;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.systems.modules.Modules;
@@ -129,5 +131,47 @@ final class Crosshair extends Visual {
 
     private static void block(Glass p, float x, float y, float w, float h, float moreX, float moreY, int color) {
         p.box(x - moreX, y - moreY, w + 2 * moreX, h + 2 * moreY, 0, color, 0);
+    }
+
+    // ---- presets ----
+    static final String[] BUILT_IN = {"PvP Dot", "Wide Bow", "Minimal Plus"};
+
+    void preset(int which) {
+        for (SettingGroup group : settings) for (Setting<?> s : group) s.reset();
+        switch (which) {
+            case 0 -> look(Shape.None, 4, 3.5, 0, true, false, Theme.WHITE);
+            case 1 -> look(Shape.Circle, 16, 1.5, 6, true, true, 0xFF8FF0C8);
+            default -> look(Shape.Cross, 5, 1.5, 1.5, false, false, 0xFFE8F6FF);
+        }
+    }
+
+    private void look(Shape shape, double size, double thickness, double gap, boolean dot, boolean spread, int color) {
+        this.shape.set(shape);
+        this.size.set(size);
+        this.thickness.set(thickness);
+        this.gap.set(gap);
+        this.dot.set(dot);
+        this.spread.set(spread);
+        this.color.set(new SettingColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF));
+    }
+
+    /** All of its options, for a preset of your own. */
+    JsonObject snapshot() {
+        JsonObject o = new JsonObject();
+        for (SettingGroup group : settings) for (Setting<?> s : group) if (Visuals.value(s) != null) o.add(s.name, Visuals.value(s));
+        return o;
+    }
+
+    void apply(JsonObject saved) {
+        for (SettingGroup group : settings)
+            for (Setting<?> s : group) {
+                s.reset();
+                if (saved.get(s.name) == null) continue;
+                try {
+                    Visuals.value(s, saved.get(s.name));
+                } catch (RuntimeException e) {
+                    System.err.println("[Aqua] crosshair preset: " + s.name + " left out: " + e);
+                }
+            }
     }
 }

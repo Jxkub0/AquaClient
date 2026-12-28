@@ -8,6 +8,7 @@
 package dev.aqua.mixin;
 
 import dev.aqua.SafeStream;
+import dev.aqua.Shots;
 import meteordevelopment.meteorclient.systems.hud.Hud;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,5 +19,5 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = Hud.class, remap = false)
 public abstract class MeteorHudMixin {
     @Inject(method = "onRender", at = @At("HEAD"), cancellable = true, require = 0)
-    private void aqua$hideHud(CallbackInfo ci) { if (SafeStream.on()) ci.cancel(); }
+    private void aqua$hideHud(CallbackInfo ci) { if (SafeStream.on() || Shots.hiding()) ci.cancel(); }
 }
