@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.BossEvent;
+import org.joml.Matrix3x2f;
 
 /**
  * Minecraft's own interface in our glass: buttons, chests, the hotbar, tooltips, boss bars and the player list. Every
@@ -29,6 +30,7 @@ public final class VanillaGlass {
 
     private static final Glass P = new Glass();
     private static final Map<Identifier, Painter> MENU = new HashMap<>(), CONTAINER = new HashMap<>(), HOTBAR = new HashMap<>();
+    private static final Matrix3x2f STRAIGHT = new Matrix3x2f();
     private static final Painter NOTHING = (x, y, w, h) -> {};
     /** Text on Minecraft's light grey windows. */
     private static final int INK = 0xFF404040;
@@ -139,6 +141,7 @@ public final class VanillaGlass {
         tabList = on && d.glassTabList;
         P.band = Math.max(1, Math.round(mc.getWindow().getGuiScale() / 2f)) / (float) mc.getWindow().getGuiScale();
         P.corner = -1;
+        open = false;
     }
 
     public static boolean containers() { return containers; }
@@ -174,18 +177,35 @@ public final class VanillaGlass {
     }
 
     // ---- windows ----
+    private static final Backdrop WINDOW = new Backdrop();
+    /** Where the window of this frame is, and whether its picture can still go onto the backdrop. */
+    private static float left, up, wide, high;
+    private static boolean open;
+
     /** Under a chest or the inventory: the pane the slots are on. */
     public static void window(GuiGraphicsExtractor g, float x, float y, float w, float h) {
         P.g = g;
+        WINDOW.place(g, x - 46, y - 46, x + w + 46, y + h + 46);
+        P.onto = WINDOW;
         P.orb(x + 24, y + 24, 70, Theme.orbA());
         P.orb(x + w - 24, y + h - 24, 70, Theme.orbB());
         P.box(x, y, w, h, 8, pane(), Theme.specular());
+        P.onto = null;
+        left = x;
+        up = y;
+        wide = w;
+        high = h;
+        open = true;
     }
 
     private static int pane() { return Quality.blursWindows() || Quality.dropped() ? Theme.panel() : Theme.dense(Theme.panel()); }
 
-    /** The window's picture without its grey, and with our slots under it. Anything else comes back as it is. */
-    public static Identifier picture(GuiGraphicsExtractor g, Identifier texture, int x, int y, float u, float v, int w, int h, int texW, int texH) {
+    /**
+     * The window's picture without its grey, and with our slots under it, or null if it is on the backdrop already.
+     * Anything else comes back as it is.
+     */
+    public static Identifier picture(GuiGraphicsExtractor g, Identifier texture, int x, int y, float u, float v, int w, int h, int texW, int texH,
+                                     boolean plain) {
         if (!containers) return texture;
         String path = texture.getPath();
         boolean book = path.equals("textures/gui/recipe_book.png");
@@ -193,13 +213,19 @@ public final class VanillaGlass {
         WindowSkin skin = WindowSkin.of(texture);
         if (skin == null) return texture;
         P.g = g;
+        // As wide as the window: the window itself, all of which stays the same.
+        boolean flat = plain && open && !book && x == left && w >= wide - 1 && y >= up && y + h <= up + high + 1 && GlassShape.same(g.pose(), STRAIGHT);
+        if (flat) P.onto = WINDOW;
         if (book) P.box(x, y, w, h, 8, pane(), Theme.specular());
         float k = (float) skin.width / texW;
         for (int[] s : skin.slots) {
             float sx = s[0] / k - u, sy = s[1] / k - v, sw = s[2] / k, sh = s[3] / k;
             if (sx >= 0 && sy >= 0 && sx + sw <= w + 1 && sy + sh <= h + 1) slot(x + sx, y + sy, sw, sh);
         }
-        return skin.id;
+        P.onto = null;
+        if (!flat) return skin.id;
+        WINDOW.add(skin.id, x, y, w, h, u / texW, v / texH, (u + w) / texW, (v + h) / texH);
+        return null;
     }
 
     /** Dark letters were made for light grey. */

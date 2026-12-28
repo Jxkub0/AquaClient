@@ -14,18 +14,16 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 public class LootEsp extends Nova {
     private static final int GOLD = 0xFFFFC23D;
+    private static final Comparator<Loot> FARTHEST = Comparator.comparingDouble(l -> -l.distance);
     /** More names than this at once could not be read anyway. */
     private static final int MAX_NAMES = 40;
     private static final Set<Item> VALUABLE = Set.of(
@@ -56,44 +54,66 @@ public class LootEsp extends Nova {
 
     private int colorOf(ItemStack stack) { return valuable(stack) ? GOLD : this.color.get(); }
 
-    private List<ItemEntity> items() {
+    /** An item and what its tag says, worked out once a tick. */
+    private record Loot(ItemEntity item, String name, String detail, int color, double distance) {}
+
+    private final List<Loot> loot = new ArrayList<>();
+    private int made = -1;
+
+    /** Farthest first, so the nearest ends up on top. */
+    private List<Loot> loot() {
+        if (this.made == Seen.tick()) return this.loot;
+        this.made = Seen.tick();
+        this.loot.clear();
         double max = this.range.get() * this.range.get();
-        List<ItemEntity> found = new ArrayList<>();
-        for (Entity entity : mc.level.entitiesForRendering())
-            if (entity instanceof ItemEntity item && entity.distanceToSqr(mc.player) <= max
-                && (!this.onlyValuable.get() || valuable(item.getItem()))) found.add(item);
-        return found;
+        List<ItemEntity> all = Seen.items();
+        for (int i = 0; i < all.size(); i++) {
+            ItemEntity item = all.get(i);
+            ItemStack stack = item.getItem();
+            double distance = item.distanceToSqr(mc.player);
+            if (distance > max || this.onlyValuable.get() && !valuable(stack)) continue;
+            String name = !this.names.get() ? "" : stack.getHoverName().getString() + (stack.getCount() > 1 ? " x" + stack.getCount() : "");
+            this.loot.add(new Loot(item, name, name.isEmpty() ? "" : Math.round(Math.sqrt(distance)) + "m", this.colorOf(stack), distance));
+        }
+        this.loot.sort(FARTHEST);
+        return this.loot;
     }
 
-    private static AABB box(ItemEntity item, float partialTick) { return WorldOverlay.lerpedBox(item, partialTick).inflate(0.08); }
+    @Override
+    void onSettingChanged(Option<?> option) { this.made = -1; }
+
+    @Override
+    void onDisable() {
+        this.loot.clear();
+        this.made = -1;
+    }
 
     @Override
     void render(WorldOverlay.Frame frame) {
         if (!this.boxes.get() && !this.tracers.get()) return;
-        for (ItemEntity item : this.items()) {
-            int c = this.colorOf(item.getItem());
-            AABB box = box(item, frame.partialTick);
-            if (this.boxes.get()) {
-                frame.fill(box, c, 0.18F);
-                frame.edges(box, 1.25F, WorldOverlay.alpha(c, 0.9F));
+        List<Loot> items = this.loot();
+        for (int i = 0; i < items.size(); i++) {
+            Loot loot = items.get(i);
+            if (loot.item.isRemoved()) continue;
+            frame.take(loot.item, 0.08);
+            if (this.boxes.get() && frame.sees()) {
+                frame.fill(loot.color, 0.18F);
+                frame.edges(1.25F, WorldOverlay.alpha(loot.color, 0.9F));
             }
-            if (this.tracers.get()) frame.tracer(box.getCenter(), 1.0F, WorldOverlay.alpha(c, 0.7F));
+            if (this.tracers.get()) frame.tracer(1.0F, WorldOverlay.alpha(loot.color, 0.7F));
         }
     }
 
     @Override
     void labels(WorldOverlay.Frame frame) {
         if (!this.names.get()) return;
-        List<ItemEntity> items = this.items();
-        items.sort(Comparator.comparingDouble(item -> item.distanceToSqr(mc.player)));
-        // The nearest last, so on top.
-        for (ItemEntity item : items.subList(0, Math.min(MAX_NAMES, items.size())).reversed()) {
-            AABB box = box(item, frame.partialTick);
-            Vec3 center = box.getCenter();
-            if (!frame.project(center.x, box.maxY + 0.1, center.z) || !frame.onScreen(0.0F)) continue;
-            ItemStack stack = item.getItem();
-            String name = stack.getHoverName().getString() + (stack.getCount() > 1 ? " x" + stack.getCount() : "");
-            frame.label(name, Math.round(item.distanceTo(mc.player)) + "m", frame.sx, frame.sy, this.colorOf(stack));
+        List<Loot> items = this.loot();
+        for (int i = Math.max(0, items.size() - MAX_NAMES); i < items.size(); i++) {
+            Loot loot = items.get(i);
+            if (loot.item.isRemoved()) continue;
+            frame.take(loot.item, 0.08);
+            if (!frame.project((frame.x0 + frame.x1) / 2.0, frame.y1 + 0.1, (frame.z0 + frame.z1) / 2.0) || !frame.onScreen(0.0F)) continue;
+            frame.label(loot.name, loot.detail, frame.sx, frame.sy, loot.color);
         }
     }
 }

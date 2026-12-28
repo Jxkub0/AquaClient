@@ -247,6 +247,12 @@ public final class Config {
         /** Which of the two sets of visuals is in use, and what waits in the other. */
         public VisualSource visualSource = VisualSource.METEOR;
         public Set<String> visualsPaused = new LinkedHashSet<>();
+        /** Visuals of the other set that were switched on by themselves. */
+        public Set<String> standalone = new LinkedHashSet<>();
+        /** Addons that are only here for some of their features, and which; the others stay off. */
+        public Map<String, Set<String>> addonFeatures = new LinkedHashMap<>();
+        /** What is switched on once its addon is loaded: the addon and the feature. */
+        public Set<String> featuresWaiting = new LinkedHashSet<>();
 
         // ---- the menu ----
         public Layout layout = Layout.CLASSIC;
@@ -315,6 +321,12 @@ public final class Config {
             if (visualSource == null) visualSource = VisualSource.METEOR;
             if (visualsPaused == null) visualsPaused = new LinkedHashSet<>();
             visualsPaused.removeIf(Objects::isNull);
+            if (standalone == null) standalone = new LinkedHashSet<>();
+            standalone.removeIf(Objects::isNull);
+            if (addonFeatures == null) addonFeatures = new LinkedHashMap<>();
+            addonFeatures.values().removeIf(Objects::isNull);
+            if (featuresWaiting == null) featuresWaiting = new LinkedHashSet<>();
+            featuresWaiting.removeIf(f -> f == null || f.indexOf('/') < 0);
             hud.sanitize();
             if (glassStyle == null) glassStyle = GlassStyle.LIQUID;
             if (themeMode == null) themeMode = ThemeMode.CLEAR;
@@ -429,7 +441,7 @@ public final class Config {
     /** Who you are and what keeps you safe is nobody's business: profiles, backups of others and share codes never change it. */
     static final Set<String> PRIVATE = Set.of("name", "setupCompleted", "trustedServers", "safeStream", "panicOnJoin", "panicOnKick",
         "panicOnStaff", "panicServers", "staffNames", "recent", "lastProfile", "notes", "serverProfiles", "panicGuard", "glassQuality",
-        "autoLite", "autoLiteFps");
+        "autoLite", "autoLiteFps", "addonFeatures", "featuresWaiting");
 
     /** The live settings as JSON, for a profile. */
     static JsonObject snapshot() {

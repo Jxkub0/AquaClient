@@ -25,6 +25,7 @@ public class AquaClient implements ClientModInitializer {
         Config.load();
         Panic.sync();
         HudOverlay.register();
+        Backdrop.register();
         // Written text is kept as it was laid out; other resource packs may bring other fonts.
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(Identifier.fromNamespaceAndPath("aquaclient", "text"),
             (ResourceManagerReloadListener) manager -> Glass.forget());
@@ -38,6 +39,7 @@ public class AquaClient implements ClientModInitializer {
             Shots.tick();
             Quality.tick(mc);
             Visuals.tick();
+            Features.tick();
             Toasts.tick();
             HudOverlay.tick();
             AutoPanic.tick(mc);

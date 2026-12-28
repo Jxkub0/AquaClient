@@ -120,29 +120,72 @@ public final class WorldOverlay {
         }
 
         /** A line from the middle of the screen. */
-        void tracer(Vec3 to, float width, int color) {
+        void tracer(double x, double y, double z, float width, int color) {
             Vec3 from = WorldProjection.cameraPos();
             Vector3f ahead = WorldProjection.forward();
-            this.line(from.x + ahead.x(), from.y + ahead.y(), from.z + ahead.z(), to.x, to.y, to.z, width, color);
+            this.line(from.x + ahead.x(), from.y + ahead.y(), from.z + ahead.z(), x, y, z, width, color);
+        }
+
+        // ---- the box in hand: one after another, so none of them has to be made ----
+        double x0, y0, z0, x1, y1, z1;
+
+        /** Takes the box of an entity where it is in this frame, a little bigger. */
+        void take(Entity entity, double grow) {
+            AABB b = entity.getBoundingBox();
+            double t = this.partialTick - 1.0;
+            this.take(b, (entity.getX() - entity.xOld) * t, (entity.getY() - entity.yOld) * t, (entity.getZ() - entity.zOld) * t);
+            this.grow(grow, grow, grow);
+        }
+
+        void take(AABB b) { this.take(b, 0.0, 0.0, 0.0); }
+
+        private void take(AABB b, double dx, double dy, double dz) {
+            this.x0 = b.minX + dx;
+            this.y0 = b.minY + dy;
+            this.z0 = b.minZ + dz;
+            this.x1 = b.maxX + dx;
+            this.y1 = b.maxY + dy;
+            this.z1 = b.maxZ + dz;
+        }
+
+        void grow(double x, double y, double z) {
+            this.x0 -= x;
+            this.y0 -= y;
+            this.z0 -= z;
+            this.x1 += x;
+            this.y1 += y;
+            this.z1 += z;
+        }
+
+        /** Whether any of the box can be on the screen. */
+        boolean sees() { return WorldProjection.sees(this.x0, this.y0, this.z0, this.x1, this.y1, this.z1); }
+
+        double cornerX(int i) { return (i & 1) == 0 ? this.x0 : this.x1; }
+        double cornerY(int i) { return (i & 2) == 0 ? this.y0 : this.y1; }
+        double cornerZ(int i) { return (i & 4) == 0 ? this.z0 : this.z1; }
+
+        void edges(float width, int color) {
+            for (int[] e : EDGES)
+                this.line(this.cornerX(e[0]), this.cornerY(e[0]), this.cornerZ(e[0]), this.cornerX(e[1]), this.cornerY(e[1]), this.cornerZ(e[1]), width, color);
+        }
+
+        void fill(int rgb, float opacity) {
+            this.boxes.fillCube(this.x0, this.y0, this.z0, this.x1, this.y1, this.z1, rgb & 16777215, BoxRenderer.faceAlpha(opacity), this.screenW, this.screenH);
+        }
+
+        /** To the middle of the box. */
+        void tracer(float width, int color) {
+            this.tracer((this.x0 + this.x1) / 2.0, (this.y0 + this.y1) / 2.0, (this.z0 + this.z1) / 2.0, width, color);
         }
 
         public void edges(AABB b, float width, int color) {
-            for (int[] e : WorldOverlay.EDGES) {
-                this.line(
-                    BoxRenderer.cornerX(b, e[0]),
-                    BoxRenderer.cornerY(b, e[0]),
-                    BoxRenderer.cornerZ(b, e[0]),
-                    BoxRenderer.cornerX(b, e[1]),
-                    BoxRenderer.cornerY(b, e[1]),
-                    BoxRenderer.cornerZ(b, e[1]),
-                    width,
-                    color
-                );
-            }
+            this.take(b);
+            if (this.sees()) this.edges(width, color);
         }
 
         public void fill(AABB b, int rgb, float opacity) {
-            this.boxes.fillCube(b, rgb & 16777215, BoxRenderer.faceAlpha(opacity), this.screenW, this.screenH);
+            this.take(b);
+            if (this.sees()) this.fill(rgb, opacity);
         }
 
         public void ring(double cx, double y, double cz, double radius, int segments, float width, int color) {

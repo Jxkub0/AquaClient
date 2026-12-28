@@ -48,6 +48,7 @@ import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.VersionParsingException;
 import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
+import net.minecraft.client.Minecraft;
 
 /** Catalog and downloads. All network and disk work runs on virtual threads. */
 final class AddonStore {
@@ -60,7 +61,10 @@ final class AddonStore {
         "objects.githubusercontent.com", "release-assets.githubusercontent.com");
 
     record Addon(String key, String name, String author, String description, String version,
-                 String url, boolean compatible, boolean verified, int stars) {}
+                 String url, boolean compatible, boolean verified, int stars, List<Part> parts) {}
+
+    /** One feature of an addon. plain and words are what a search looks at. */
+    record Part(String name, String about, boolean hud, String plain, String words) {}
 
     enum Stage { DOWNLOADING, VERIFYING, FAILED }
     record Progress(Stage stage, float fraction, long bytes) {}
@@ -185,11 +189,25 @@ final class AddonStore {
             list.add(new Addon(key, str(a, "name"), authors.isEmpty() ? str(repo, "owner") : String.join(", ", authors),
                 description.replaceAll("\\s+", " ").strip(), versionOf(url),
                 url, str(a, "mc_version").equals(GAME) || contains(custom, "supported_versions", GAME),
-                str(a, "verified").equals("true"), stars != null && stars.isJsonPrimitive() ? stars.getAsInt() : 0));
+                str(a, "verified").equals("true"), stars != null && stars.isJsonPrimitive() ? stars.getAsInt() : 0, parts(obj(a, "features"))));
         }
         list.sort(Comparator.comparingInt(Addon::stars).reversed()
             .thenComparing(Addon::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(list);
+    }
+
+    /** The modules and HUD elements that the catalog found in the addon's code. */
+    private static List<Part> parts(JsonObject features) {
+        List<Part> parts = new ArrayList<>();
+        for (String kind : List.of("modules", "hud_elements")) {
+            if (!(features.get(kind) instanceof JsonArray all)) continue;
+            for (JsonElement e : all) {
+                if (!(e instanceof JsonObject o)) continue;
+                String name = str(o, "name").strip(), about = str(o, "description").replaceAll("\\s+", " ").strip();
+                if (!name.isEmpty() && name.length() <= 64) parts.add(new Part(name, about, kind.equals("hud_elements"), Features.plain(name), Features.plain(about)));
+            }
+        }
+        return List.copyOf(parts);
     }
 
     private static final Pattern VERSION = Pattern.compile("\\d+(?:\\.\\d+)+");
@@ -203,7 +221,10 @@ final class AddonStore {
     }
 
     // ---- install state ----
-    private static String prefix(Addon a) { return "aqua__" + a.key.replace("/", "__") + "__"; }
+    private static String prefix(String key) { return "aqua__" + key.replace("/", "__") + "__"; }
+
+    /** Whether a file in the mods folder is this addon, downloaded by us. */
+    static boolean isJarOf(String key, String file) { return !key.isEmpty() && file.toLowerCase(Locale.ROOT).startsWith(prefix(key)); }
 
     private static void scan(List<Addon> list) throws IOException {
         Set<Path> loadedJars = new HashSet<>();
@@ -221,14 +242,18 @@ final class AddonStore {
         for (Addon a : list) {
             Boolean state = loadedNames.contains(a.name.toLowerCase(Locale.ROOT)) ? Boolean.TRUE : null;
             for (Path file : files)
-                if (file.getFileName().toString().toLowerCase(Locale.ROOT).startsWith(prefix(a)))
+                if (isJarOf(a.key, file.getFileName().toString()))
                     state = loadedJars.contains(file.getFileName());
             if (state != null) installed.put(a.key, state);
         }
     }
 
     // ---- download ----
-    static void download(Addon a) {
+    /** All of it. */
+    static void download(Addon a) { download(a, () -> Features.whole(a.key)); }
+
+    /** done runs on the game's thread once the addon is in the mods folder. */
+    static void download(Addon a, Runnable done) {
         if (a.url.isEmpty() || !a.compatible || installed.containsKey(a.key)) return;
         Progress old = progress.get(a.key);
         if (old != null && old.stage != Stage.FAILED) return;
@@ -239,7 +264,7 @@ final class AddonStore {
             try {
                 Files.createDirectories(mods());
                 String file = a.url.substring(a.url.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9_.+-]", "_");
-                Path target = mods().resolve(prefix(a) + file);
+                Path target = mods().resolve(prefix(a.key) + file);
                 if (Files.exists(target)) throw new IOException("File already exists");
                 tmp = Files.createTempFile(mods(), "aqua-", ".tmp");
                 String sha = transfer(a, tmp);
@@ -251,6 +276,7 @@ final class AddonStore {
                     Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
                 }
                 installed.put(a.key, false);
+                Minecraft.getInstance().execute(done);
                 progress.remove(a.key);
                 notice = a.name + " downloaded"
                     + (expected == null ? " (no checksum available)" : " (checksum OK)");

@@ -55,6 +55,8 @@ public abstract class Nova extends Visual {
             new Atmosphere(), new Fireflies(), new CustomSky(), new Weather(), new Gamma(), new ClearWater(), new ColorGrading(), new MotionBlur());
         for (Nova module : all) TABLE.put(module.getClass(), module);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            Seen.ticked();
+            if (client.level == null) StorageScan.forget();
             for (Nova module : all) {
                 if (!module.isEnabled()) continue;
                 try {

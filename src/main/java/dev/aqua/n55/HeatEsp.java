@@ -11,12 +11,10 @@ package dev.aqua.n55;
 
 import dev.aqua.Visuals;
 import java.awt.Color;
+import java.util.List;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
 
 public class HeatEsp extends Nova {
     public final NumberSetting range = this.add(
@@ -40,15 +38,17 @@ public class HeatEsp extends Nova {
     @Override
     void render(WorldOverlay.Frame frame) {
         double max = this.range.get();
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity == mc.player || !(entity instanceof LivingEntity living) || !living.isAlive() || entity instanceof ArmorStand
-                || this.playersOnly.get() && !(entity instanceof Player)) continue;
+        List<LivingEntity> all = Seen.living();
+        for (int i = 0; i < all.size(); i++) {
+            LivingEntity entity = all.get(i);
+            if (entity == mc.player || !entity.isAlive() || entity.isRemoved() || this.playersOnly.get() && !(entity instanceof Player)) continue;
             double distance = entity.distanceTo(mc.player);
             if (distance > max) continue;
+            frame.take(entity, 0.05);
+            if (!frame.sees()) continue;
             int c = heat((float) (distance / max));
-            AABB box = WorldOverlay.lerpedBox(entity, frame.partialTick).inflate(0.05);
-            if (this.filled.get()) frame.fill(box, c, this.fillOpacity.get().floatValue() / 100.0F);
-            frame.edges(box, this.thickness.get().floatValue(), WorldOverlay.alpha(c, 0.95F));
+            if (this.filled.get()) frame.fill(c, this.fillOpacity.get().floatValue() / 100.0F);
+            frame.edges(this.thickness.get().floatValue(), WorldOverlay.alpha(c, 0.95F));
         }
     }
 }

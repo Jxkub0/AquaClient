@@ -32,6 +32,14 @@ final class Glass {
     /** The border's width, in the units things are drawn in. */
     float band = 1;
 
+    /** While set, shapes go onto this picture instead of the screen. */
+    Backdrop onto;
+
+    private void add(GlassShape shape) {
+        if (onto != null) onto.add(shape);
+        else g.guiRenderState.addGuiElement(shape);
+    }
+
     static boolean still() { return Config.data.reduceMotion || !Config.data.transitions; }
 
     /** Eases current towards target; the same curve at any frame rate, scaled by the Animation Speed setting. */
@@ -60,34 +68,34 @@ final class Glass {
         if (!border) edge = 0;
         if (w <= 0 || h <= 0 || (fill | edge) >>> 24 == 0) return;
         int side = faded(edge), top = edge != 0 && Theme.liquid() ? faded(Theme.specular()) : side;
-        g.guiRenderState.addGuiElement(GlassShape.pane(g.pose(), guiScale(), x, y, w, h, rounded(r), band,
+        add(GlassShape.pane(g.pose(), guiScale(), x, y, w, h, rounded(r), band,
             faded(fill), side, top, scissor()));
     }
 
     /** A circle that is not filled. */
     void ring(float cx, float cy, float radius, float thick, int color) {
         int c = faded(color);
-        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.pane(g.pose(), guiScale(), cx - radius, cy - radius,
+        if (c >>> 24 != 0) add(GlassShape.pane(g.pose(), guiScale(), cx - radius, cy - radius,
             2 * radius, 2 * radius, radius, thick, c & 0xFFFFFF, c, c, scissor()));
     }
 
     void stroke(float x0, float y0, float x1, float y1, float width, int color) {
         int c = faded(color);
         if (c >>> 24 != 0 && (x0 != x1 || y0 != y1))
-            g.guiRenderState.addGuiElement(GlassShape.line(g.pose(), x0, y0, x1, y1, width, c, scissor()));
+            add(GlassShape.line(g.pose(), x0, y0, x1, y1, width, c, scissor()));
     }
 
     void glow(float x, float y, float w, float h, float r, int color, int layers) {
         int c = faded(color);
         if (!Theme.liquid() || c >>> 24 == 0) return;
-        g.guiRenderState.addGuiElement(GlassShape.glow(g.pose(), x, y, w, h, rounded(r), 2 * layers + 1, layers, c, scissor()));
+        add(GlassShape.glow(g.pose(), x, y, w, h, rounded(r), 2 * layers + 1, layers, c, scissor()));
     }
 
     /** Soft ambient light. */
     void orb(float cx, float cy, float radius, int color) {
         int c = faded(color);
         if (!Theme.liquid() || c >>> 24 == 0) return;
-        g.guiRenderState.addGuiElement(GlassShape.orb(g.pose(), cx, cy, radius, c, scissor()));
+        add(GlassShape.orb(g.pose(), cx, cy, radius, c, scissor()));
     }
 
     /** A small picture out of rectangles: left, top, right and bottom of each. */
@@ -96,13 +104,13 @@ final class Glass {
         if (c >>> 24 == 0) return;
         g.pose().pushMatrix();
         g.pose().translate(x, y).scale(size);
-        g.guiRenderState.addGuiElement(GlassShape.cells(g.pose(), cells, c, scissor()));
+        add(GlassShape.cells(g.pose(), cells, c, scissor()));
         g.pose().popMatrix();
     }
 
     void vignette(float w, float h, float depth, int color) {
         int c = faded(color);
-        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.vignette(g.pose(), w, h, depth, c));
+        if (c >>> 24 != 0) add(GlassShape.vignette(g.pose(), w, h, depth, c));
     }
 
     // ---- text ----
@@ -145,6 +153,7 @@ final class Glass {
         GlassShape.forget();
         GlyphRun.forget();
         WindowSkin.forget();
+        Backdrop.forget();
     }
 
     float textWidth(String s, float px) { return written(s).width * px * Config.data.fontSize / 176f; }

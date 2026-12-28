@@ -214,8 +214,16 @@ final class GlassShape implements GuiElementRenderState {
     @Override public ScreenRectangle scissorArea() { return scissor; }
     @Override public ScreenRectangle bounds() { return bounds; }
 
-    @Override
-    public void buildVertices(VertexConsumer out) {
+    /** The same thing to look at, whether or not it is the same object. */
+    boolean alike(GlassShape o) {
+        return o == this || kind == o.kind && x == o.x && y == o.y && w == o.w && h == o.h && radius == o.radius && band == o.band && pixel == o.pixel
+            && fill == o.fill && edge == o.edge && top == o.top && cells == o.cells && same(pose, o.pose) && Objects.equals(scissor, o.scissor);
+    }
+
+    @Override public void buildVertices(VertexConsumer out) { write(out, 0, 0, 1); }
+
+    /** Moved, and then scaled. */
+    void write(VertexConsumer out, float dx, float dy, float scale) {
         float[] at = mesh;
         int[] ink = inks;
         int count;
@@ -231,7 +239,7 @@ final class GlassShape implements GuiElementRenderState {
                 inks = Arrays.copyOf(colors, count);
             }
         } else count = ink.length;
-        for (int i = 0; i < count; i++) out.addVertex(at[2 * i], at[2 * i + 1], 0).setColor(ink[i]);
+        for (int i = 0; i < count; i++) out.addVertex((at[2 * i] + dx) * scale, (at[2 * i + 1] + dy) * scale, 0).setColor(ink[i]);
     }
 
     private void build() {

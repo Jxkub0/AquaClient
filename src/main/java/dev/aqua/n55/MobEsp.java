@@ -10,10 +10,10 @@
 package dev.aqua.n55;
 
 import dev.aqua.Visuals;
-import net.minecraft.world.entity.Entity;
+import java.util.List;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.phys.AABB;
 
 public class MobEsp extends Nova {
     public final BooleanSetting hostile = this.add(new BooleanSetting("Hostile", "Shows monsters.", true));
@@ -36,15 +36,19 @@ public class MobEsp extends Nova {
     void render(WorldOverlay.Frame frame) {
         double max = this.range.get() * this.range.get();
         float width = this.thickness.get().floatValue();
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof Mob mob) || !mob.isAlive() || entity.distanceToSqr(mc.player) > max) continue;
+        List<LivingEntity> all = Seen.living();
+        for (int i = 0; i < all.size(); i++) {
+            LivingEntity entity = all.get(i);
+            if (!(entity instanceof Mob) || !entity.isAlive() || entity.isRemoved() || entity.distanceToSqr(mc.player) > max) continue;
             boolean enemy = entity instanceof Enemy;
             if (!(enemy ? this.hostile : this.passive).get()) continue;
             int c = (enemy ? this.hostileColor : this.passiveColor).get();
-            AABB box = WorldOverlay.lerpedBox(entity, frame.partialTick);
-            if (this.fill.get()) frame.fill(box, c, this.fillOpacity.get().floatValue() / 100.0F);
-            frame.edges(box, width, WorldOverlay.alpha(c, 0.9F));
-            if (this.tracers.get()) frame.tracer(box.getCenter(), width, WorldOverlay.alpha(c, 0.75F));
+            frame.take(entity, 0.0);
+            if (frame.sees()) {
+                if (this.fill.get()) frame.fill(c, this.fillOpacity.get().floatValue() / 100.0F);
+                frame.edges(width, WorldOverlay.alpha(c, 0.9F));
+            }
+            if (this.tracers.get()) frame.tracer(width, WorldOverlay.alpha(c, 0.75F));
         }
     }
 }

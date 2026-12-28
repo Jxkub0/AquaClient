@@ -7,6 +7,8 @@
  */
 package dev.aqua.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.aqua.VanillaGlass;
 import net.minecraft.client.gui.Font;
@@ -28,11 +30,15 @@ public abstract class GuiGraphicsMixin {
         if (VanillaGlass.sprite((GuiGraphicsExtractor) (Object) this, sprite, x, y, w, h, color)) ci.cancel();
     }
 
-    @ModifyVariable(method = "blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V",
-        at = @At("HEAD"), argsOnly = true)
-    private Identifier aqua$window(Identifier texture, RenderPipeline pipeline, Identifier same, int x, int y, float u, float v, int w, int h,
-                                   int srcW, int srcH, int texW, int texH, int color) {
-        return VanillaGlass.picture((GuiGraphicsExtractor) (Object) this, texture, x, y, u, v, w, h, texW, texH);
+    @WrapMethod(method = "blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V")
+    private void aqua$window(RenderPipeline pipeline, Identifier texture, int x, int y, float u, float v, int w, int h, int srcW, int srcH,
+                             int texW, int texH, int color, Operation<Void> blit) {
+        if (VanillaGlass.containers()) {
+            Identifier other = VanillaGlass.picture((GuiGraphicsExtractor) (Object) this, texture, x, y, u, v, w, h, texW, texH, w == srcW && h == srcH && color == -1);
+            if (other == null) return;
+            texture = other;
+        }
+        blit.call(pipeline, texture, x, y, u, v, w, h, srcW, srcH, texW, texH, color);
     }
 
     @ModifyVariable(method = "text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;IIIZ)V", at = @At("HEAD"),

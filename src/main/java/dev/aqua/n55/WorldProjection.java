@@ -12,12 +12,15 @@ package dev.aqua.n55;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.phys.Vec3;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 public final class WorldProjection {
     private static final Matrix4f VIEW_PROJECTION = new Matrix4f();
+    private static final FrustumIntersection FRUSTUM = new FrustumIntersection();
     private static final Vector3f FORWARD = new Vector3f(0.0F, 0.0F, -1.0F);
     private static Vec3 cameraPos = Vec3.ZERO;
     private static boolean ready;
@@ -26,8 +29,9 @@ public final class WorldProjection {
     private WorldProjection() {
     }
 
-    public static void capture(Camera camera, Matrix4f view, Matrix4f projection) {
+    public static void capture(Camera camera, Matrix4fc view, Matrix4fc projection) {
         VIEW_PROJECTION.set(projection).mul(view);
+        FRUSTUM.set(VIEW_PROJECTION, false);
         projectionScaleY = projection.m11();
         cameraPos = camera.position();
         FORWARD.set(camera.forwardVector());
@@ -37,6 +41,7 @@ public final class WorldProjection {
     /** For the HUD, which is put together before the world of the same frame is drawn. */
     static void capture(CameraRenderState camera) {
         VIEW_PROJECTION.set(camera.projectionMatrix).mul(camera.viewRotationMatrix);
+        FRUSTUM.set(VIEW_PROJECTION, false);
         projectionScaleY = camera.projectionMatrix.m11();
         cameraPos = camera.pos;
         ready = true;
@@ -52,6 +57,12 @@ public final class WorldProjection {
 
     public static boolean ready() {
         return ready;
+    }
+
+    /** Whether any of a box can be on the screen. */
+    public static boolean sees(double x0, double y0, double z0, double x1, double y1, double z1) {
+        return !ready || FRUSTUM.testAab((float) (x0 - cameraPos.x), (float) (y0 - cameraPos.y), (float) (z0 - cameraPos.z),
+            (float) (x1 - cameraPos.x), (float) (y1 - cameraPos.y), (float) (z1 - cameraPos.z));
     }
 
     public static Vec3 cameraPos() {

@@ -54,6 +54,7 @@ final class ModHubScreen extends GlassScreen {
     private String category = ALL, foundFor = null, foundIn = "";
     private List<Entry> found = List.of();
     private long foundAt = -1;
+    private FeatureCards features = new FeatureCards();
     private int page, pages = 1, on;
     private boolean ready;
 
@@ -68,6 +69,7 @@ final class ModHubScreen extends GlassScreen {
         hub.category = category;
         hub.search = search;
         hub.page = page;
+        hub.features = features;
         return hub;
     }
 
@@ -75,7 +77,11 @@ final class ModHubScreen extends GlassScreen {
     protected void init() {
         search = search == null ? new EditBox(font, -4000, 0, 200, 20, Component.literal("Search the Mod Hub")) : search;
         search.setMaxLength(48);
-        search.setResponder(s -> page = 0);
+        search.setResponder(s -> {
+            page = 0;
+            // A search is for everything there is; a category picked afterwards narrows the hub's own mods down.
+            category = ALL;
+        });
         addRenderableWidget(search);
     }
 
@@ -87,8 +93,10 @@ final class ModHubScreen extends GlassScreen {
             bar = entry.indexOf('|', from);
             if (bar < 0) bar = entry.length();
             Module m = Modules.get().get(entry.substring(from, bar));
-            if (m != null && Visuals.available(m)) return m;
-            if (first == null) first = m;
+            if (m == null) continue;
+            // One that was picked by itself goes before that of the source in use.
+            if (Features.alone(m) && m.isActive()) return m;
+            if (first == null || !Visuals.available(first) && Visuals.available(m)) first = m;
         }
         return first;
     }
@@ -125,12 +133,12 @@ final class ModHubScreen extends GlassScreen {
 
         icon("Addons", X + 2, Y + 15, Theme.text());
         text("Mod Hub", X + 24, Y + 15, 20, Theme.text());
-        line(on + " switched on • everything built in, nothing to download", X + 122, Y + 16, 13, Theme.dim(), 330);
+        line(on + (category.equals(ALL) && !search.getValue().isBlank() ? " switched on • searching all bundles and addons" : " switched on • everything built in, nothing to download"), X + 122, Y + 16, 13, Theme.dim(), 330);
         boolean focused = getFocused() == search;
         String q = search.getValue();
         box(X + 470, Y, 384, 30, 8, Theme.pill(), focused ? Theme.specular() : Theme.edge());
         icon("Search", X + 480, Y + 15, focused ? Theme.text() : Theme.dim());
-        line(q.isEmpty() && !focused ? "Search the hub..." : focused && System.currentTimeMillis() / 500 % 2 == 0 ? q + "|" : q, X + 500, Y + 15, 15,
+        line(q.isEmpty() && !focused ? "Search any feature: waypoints, fullbright..." : focused && System.currentTimeMillis() / 500 % 2 == 0 ? q + "|" : q, X + 500, Y + 15, 15,
             q.isEmpty() && !focused ? Theme.faint() : Theme.text(), 340);
         click(X + 470, Y, 384, 30, () -> setFocused(search));
         button(X + 866, Y, 138, 30, back == null ? "Open Menu" : "Back", false, () -> {
@@ -143,6 +151,10 @@ final class ModHubScreen extends GlassScreen {
         for (String c : CATALOG.keySet()) x = pick(c, x, y);
         pick(STARRED, x, y);
 
+        if (!search.getValue().isBlank() && category.equals(ALL)) {
+            features();
+            return;
+        }
         int per = COLUMNS * ROWS;
         pages = Math.max(1, (found.size() + per - 1) / per);
         page = Math.min(page, pages - 1);
@@ -150,14 +162,37 @@ final class ModHubScreen extends GlassScreen {
         for (int i = 0; i < per && page * per + i < found.size(); i++)
             card(found.get(page * per + i), X + i % COLUMNS * (wide + gap), top + i / COLUMNS * (high + 9), wide, high);
         if (found.isEmpty()) centered(category.equals(STARRED) ? "Star a mod to find it here" : "Nothing in the hub matches", 644, top + 170, 16, Theme.faint());
+        foot("Click to switch • Right-click for its settings");
+    }
+
+    private void foot(String hint) {
         float foot = Y + H - 18;
-        line("Click to switch • Right-click for its settings", X, foot, 13, Theme.dim(), 330);
+        line(hint, X, foot, 13, Theme.dim(), 380);
         if (pages > 1) {
             button(644 - 100, foot - 14, 60, 28, "‹", false, () -> page = (page + pages - 1) % pages);
             centered((page + 1) + " / " + pages, 644, foot, 14, Theme.text());
             button(644 + 40, foot - 14, 60, 28, "›", false, () -> page = (page + 1) % pages);
         }
         button(X + W - 130, foot - 14, 130, 28, "Edit HUD", false, () -> minecraft.gui.setScreen(new HudEditorScreen()));
+    }
+
+    /** Every addon and bundle with the feature that was typed, each with a button for that feature alone. */
+    private void features() {
+        AddonStore.loadOnce();
+        List<Features.Feature> all = features.find(search.getValue(), true);
+        int rows = 5, per = 2 * rows;
+        pages = Math.max(1, (all.size() + per - 1) / per);
+        page = Math.min(page, pages - 1);
+        float gap = 12, wide = (W - gap) / 2, high = 68, top = Y + 88;
+        for (int i = 0; i < per && page * per + i < all.size(); i++)
+            features.card(this, all.get(page * per + i), X + i % 2 * (wide + gap), top + i / 2 * (high + 8), wide, high, this);
+        if (all.isEmpty()) centered(AddonStore.loading ? "Looking through the addons..." : "Nothing built in and no addon has that", 644, top + 170, 16, Theme.faint());
+        if (features.confirming()) {
+            // Over the page numbers: this has to be read before anything is downloaded.
+            box(X, Y + H - 34, W - 142, 32, 10, Theme.popup(), Theme.specular());
+            fitted(FeatureCards.WARNING, X + (W - 142) / 2, Y + H - 18, 13, Theme.text(), W - 170);
+            button(X + W - 130, Y + H - 32, 130, 28, "Cancel", false, features::leave);
+        } else foot(!AddonStore.notice.isEmpty() ? AddonStore.notice : all.isEmpty() ? "" : all.size() + (all.size() == 1 ? " match" : " matches") + (AddonStore.loading ? " • loading addons..." : " • also from addons you don't have"));
     }
 
     private float pick(String name, float x, float y) {

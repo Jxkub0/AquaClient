@@ -37,6 +37,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 abstract class EspModule extends Nova {
     private static final long SEARCH_NANOS = 4_000_000L;
     private static final int MAX_PER_CHUNK = 256;
+    private static final Found[] NONE = {};
     private static final String BLOCK = "Per Block";
     public final NumberSetting range = this.add(
         new NumberSetting("Render Distance", "How many chunks away blocks are shown.", 8.0, 1.0, 32.0, 1.0).suffix(" chunks")
@@ -60,7 +61,10 @@ abstract class EspModule extends Nova {
         new NumberSetting("Tracer Thickness", "Width of the tracers and outlines, in screen pixels.", 1.0, 0.5, 3.0, 0.25).suffix("px")
     );
     private final Map<Block, Integer> colors;
-    private final Long2ObjectOpenHashMap<List<Target>> found = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<Found> found = new Long2ObjectOpenHashMap<>();
+    /** The chunks in found that have something to show. */
+    private Found[] shown = NONE;
+    private boolean changed;
     private final LongOpenHashSet dirty = new LongOpenHashSet();
     /** The chosen blocks, as a set to ask quickly. */
     private Set<Block> wanted = Set.of();
@@ -82,6 +86,7 @@ abstract class EspModule extends Nova {
 
     private void forget() {
         this.found.clear();
+        this.shown = NONE;
         this.dirty.clear();
         this.doneAt = ChunkPos.INVALID_CHUNK_POS;
     }
@@ -91,6 +96,7 @@ abstract class EspModule extends Nova {
     void loaded(LevelChunk chunk) {
         if (!this.isActive()) return;
         this.found.remove(chunk.getPos().pack());
+        this.changed = true;
         this.doneAt = ChunkPos.INVALID_CHUNK_POS;
     }
 
@@ -134,7 +140,7 @@ abstract class EspModule extends Nova {
         long here = center.pack();
         // Chunks that are not here yet report themselves once they are, see loaded.
         if (this.doneAt == here) return;
-        this.found.keySet().removeIf((long key) -> {
+        this.changed |= this.found.keySet().removeIf((long key) -> {
             int dx = ChunkPos.getX(key) - center.x(), dz = ChunkPos.getZ(key) - center.z();
             return dx * dx + dz * dz > radius * radius;
         });
@@ -174,7 +180,8 @@ abstract class EspModule extends Nova {
                 if (box != null) list.add(new Target(box, state.getBlock()));
             }
         }
-        this.found.put(ChunkPos.pack(cx, cz), list);
+        this.found.put(ChunkPos.pack(cx, cz), Found.of(list));
+        this.changed = true;
     }
 
     /** Null for the right half of a double chest: the left one covers both. */
@@ -202,18 +209,42 @@ abstract class EspModule extends Nova {
         this.processDirty(mc.level);
         float width = this.thickness.get().floatValue(), opacity = this.fillOpacity.get().floatValue() / 100.0F;
         double shrink = (1.0 - this.fillSize.get() / 100.0) / 2.0;
-        for (List<Target> targets : this.found.values()) {
-            for (Target target : targets) {
-                int rgb = this.colorOf(target.block);
+        if (this.changed) {
+            this.changed = false;
+            this.shown = this.found.values().stream().filter(f -> f.targets.length > 0).toArray(Found[]::new);
+        }
+        boolean fill = this.fill.get(), outline = this.outline.get(), lines = this.tracers.get(), below = this.tracersBelowZero.get();
+        for (Found chunk : this.shown) {
+            boolean seen = WorldProjection.sees(chunk.x0, chunk.y0, chunk.z0, chunk.x1, chunk.y1, chunk.z1);
+            // A line starts in front of you wherever the block is.
+            if (!seen && !lines) continue;
+            for (Target target : chunk.targets) {
                 AABB b = target.box;
-                if (this.fill.get())
-                    frame.fill(b.deflate(b.getXsize() * shrink, b.getYsize() * shrink, b.getZsize() * shrink), rgb, opacity);
-                if (this.outline.get()) frame.edges(b, width, WorldOverlay.alpha(rgb, 0.94F));
-                if (this.tracers.get() && (!this.tracersBelowZero.get() || b.minY < 0.0))
-                    frame.tracer(b.getCenter(), width, WorldOverlay.alpha(rgb, 0.78F));
+                boolean line = lines && (!below || b.minY < 0.0);
+                frame.take(b);
+                boolean box = seen && frame.sees();
+                if (!box && !line) continue;
+                int rgb = this.colorOf(target.block);
+                if (box && fill) {
+                    frame.grow(-b.getXsize() * shrink, -b.getYsize() * shrink, -b.getZsize() * shrink);
+                    frame.fill(rgb, opacity);
+                    frame.take(b);
+                }
+                if (box && outline) frame.edges(width, WorldOverlay.alpha(rgb, 0.94F));
+                if (line) frame.tracer(width, WorldOverlay.alpha(rgb, 0.78F));
             }
         }
     }
 
     private record Target(AABB box, Block block) {}
+
+    /** What a chunk has, and the box round all of it. */
+    private record Found(Target[] targets, double x0, double y0, double z0, double x1, double y1, double z1) {
+        static Found of(List<Target> list) {
+            if (list.isEmpty()) return new Found(new Target[0], 0, 0, 0, 0, 0, 0);
+            AABB all = list.getFirst().box;
+            for (Target target : list) all = all.minmax(target.box);
+            return new Found(list.toArray(Target[]::new), all.minX, all.minY, all.minZ, all.maxX, all.maxY, all.maxZ);
+        }
+    }
 }

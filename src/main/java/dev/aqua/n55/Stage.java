@@ -33,11 +33,16 @@ final class Stage {
 
     static void start() { MeteorClient.EVENT_BUS.subscribe(Stage.class); }
 
+    /** Before anything is drawn over the world: the ESPs of Meteor are kept to what can be seen as well. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    private static void onFirst(Render3DEvent event) {
+        WorldProjection.capture(Minecraft.getInstance().gameRenderer.mainCamera(), RenderSystem.getModelViewStack(), RenderUtils.projection);
+    }
+
     @EventHandler(priority = EventPriority.LOW)
     private static void onRender(Render3DEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.gui.hud.isHidden()) return;
-        WorldProjection.capture(mc.gameRenderer.mainCamera(), RenderSystem.getModelViewMatrixCopy(), RenderUtils.projection);
         FRAME.screenW = mc.getWindow().getWidth();
         FRAME.screenH = mc.getWindow().getHeight();
         FRAME.partialTick = event.tickDelta;

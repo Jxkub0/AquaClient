@@ -506,7 +506,8 @@ final class HubScreen extends GlassScreen {
         boolean all = everywhere(), starred = Config.data.starredOnly, active = Config.data.activeOnly;
         int how = (all ? 1 : 0) + (starred ? 2 : 0) + (active ? 4 : 0);
         String in = tab.equals(Visuals.TAB) && !all ? group : addon;
-        if (foundAt == HudOverlay.stamp() && how == foundHow && tab.equals(foundTab) && in.equals(foundIn) && q.equals(foundFor)) return found;
+        // Looked for again after every click and key, and otherwise twice a second.
+        if (HudOverlay.stamp() - foundAt < 10 && foundAt >= 0 && how == foundHow && tab.equals(foundTab) && in.equals(foundIn) && q.equals(foundFor)) return found;
         foundAt = HudOverlay.stamp();
         foundHow = how;
         foundTab = tab;
@@ -1113,6 +1114,7 @@ final class HubScreen extends GlassScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
+        foundAt = -1;
         // Clicking anywhere else gives up on a pending rebind or text entry; the control under the mouse
         // then starts its own.
         binding = null;
@@ -1133,6 +1135,7 @@ final class HubScreen extends GlassScreen {
 
     @Override
     public boolean keyPressed(KeyEvent e) {
+        foundAt = -1;
         if (closing()) return true;
         if (binding != null) {
             Keybind target = binding;

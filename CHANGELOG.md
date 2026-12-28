@@ -1,0 +1,57 @@
+# Changelog
+
+Every release is exactly one step of `+0.0.1` after the one before it, and 9 rolls over: `1.2.8`, `1.2.9`, `1.3.0`. The build checks that (`checkVersion` in `build.gradle`): the newest entry here, `mod_version` in `gradle.properties` and `version` in `fabric.mod.json` have to be the same number.
+
+## About 1.1.6 and 1.2.0
+
+`1.2.0` came directly after `1.1.6`. There was no `1.1.7`, `1.1.8` or `1.1.9`, and nothing is missing between the two. The numbers below are the published ones and stay as they are, because `main` is not rewritten; the last column says which number each release would have had without the jump. No git tags or GitHub releases existed for any of them, so none had to be renamed.
+
+| Release | Commit | Published as | In a straight line |
+|---|---|---|---|
+| 10 | `cd8181f` | 1.1.6 | 1.1.6 |
+| 11 | `234785f` | 1.2.0 | 1.1.7 |
+| 12 | `1e3a976` | 1.2.1 | 1.1.8 |
+| 13 | this one | 1.2.2 | 1.1.9 |
+
+From 1.2.2 on the published numbers go on in steps of `+0.0.1`: 1.2.3 is next.
+
+## 1.2.2
+- Version numbers: this file, a strict rule in `CLAUDE.md` and a check in the build.
+- Mod Hub and addon browser: searching for a feature lists every bundle and addon that has it, with a button that enables or installs just that feature.
+- Faster: ESP outlines, storage scans, glass windows, and the blur of the Balanced and Lite qualities.
+
+## 1.2.1
+- Mod Hub, glass for all of Minecraft's own interface, panic lock, options for slow computers.
+
+## 1.2.0
+- New look and layouts, layout designer, HUD editor, warning before joining a server unprotected. Followed 1.1.6 directly, see above.
+
+## 1.1.6
+- All of Yart's visuals, badges, fallbacks for missing assets, Linux and macOS.
+
+## 1.1.5
+- The visual source switch is called Yart, more ESP, waypoints.
+
+## 1.1.4
+- Second set of visuals, Music HUD, Discord Rich Presence.
+
+## 1.1.3
+- Visuals tab.
+
+## 1.1.2
+- OpSec as AquaSec.
+
+## 1.1.1
+- Conflicting modules switch each other off.
+
+## 1.1.0
+- Profiles and Swarm no longer get around the conflict locks.
+
+## 1.0.9
+- Shorter header, remaining gaps in the conflict locks closed.
+
+## 1.0.8
+- Jars are named after their version, conflict locks for keybinds.
+
+## 1.0.7
+- Notifications, animations, keybind manager.

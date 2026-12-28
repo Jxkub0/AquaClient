@@ -9,12 +9,11 @@
  */
 package dev.aqua.n55;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.world.phys.AABB;
 import org.joml.Vector4f;
 
 public final class BoxRenderer {
-    private static final float NEAR = 0.05F;
+    /** Nothing closer to the camera than this is drawn. */
+    static final float NEAR = 0.05F;
     private static final float SCREEN_PAD = 16.0F;
     private static final int[][] FACES = new int[][]{{0, 1, 5, 4}, {2, 3, 7, 6}, {0, 1, 3, 2}, {4, 5, 7, 6}, {0, 2, 6, 4}, {1, 3, 7, 5}};
     private static final float[] FACE_SHADE = new float[]{0.5F, 1.0F, 0.8F, 0.8F, 0.65F, 0.65F};
@@ -23,6 +22,8 @@ public final class BoxRenderer {
     private final Vector4f[] corners = new Vector4f[8];
     private final float[] px = new float[20];
     private final float[] py = new float[20];
+    private float t0;
+    private float t1;
 
     public BoxRenderer() {
         for (int i = 0; i < this.corners.length; i++) {
@@ -34,21 +35,9 @@ public final class BoxRenderer {
         return 1.0F - (float)Math.sqrt(1.0F - Math.min(opacity, 0.999F));
     }
 
-    public static double cornerX(AABB b, int i) {
-        return (i & 1) == 0 ? b.minX : b.maxX;
-    }
-
-    public static double cornerY(AABB b, int i) {
-        return (i & 2) == 0 ? b.minY : b.maxY;
-    }
-
-    public static double cornerZ(AABB b, int i) {
-        return (i & 4) == 0 ? b.minZ : b.maxZ;
-    }
-
-    public void fillCube(AABB b, int rgb, float faceAlpha, int screenW, int screenH) {
+    public void fillCube(double x0, double y0, double z0, double x1, double y1, double z1, int rgb, float faceAlpha, int screenW, int screenH) {
         for (int i = 0; i < 8; i++) {
-            WorldProjection.toClip(cornerX(b, i), cornerY(b, i), cornerZ(b, i), this.corners[i]);
+            WorldProjection.toClip((i & 1) == 0 ? x0 : x1, (i & 2) == 0 ? y0 : y1, (i & 4) == 0 ? z0 : z1, this.corners[i]);
         }
 
         for (int f = 0; f < FACES.length; f++) {
@@ -84,14 +73,14 @@ public final class BoxRenderer {
         for (int k = 0; k < face.length; k++) {
             Vector4f cur = this.corners[face[k]];
             Vector4f next = this.corners[face[(k + 1) % face.length]];
-            boolean curIn = cur.w >= 0.05F;
-            boolean nextIn = next.w >= 0.05F;
+            boolean curIn = cur.w >= NEAR;
+            boolean nextIn = next.w >= NEAR;
             if (curIn) {
                 n = this.project(cur, n, screenW, screenH);
             }
 
             if (curIn != nextIn) {
-                n = this.project(new Vector4f(cur).lerp(next, (0.05F - cur.w) / (next.w - cur.w)), n, screenW, screenH);
+                n = this.project(this.clipA.set(cur).lerp(next, (NEAR - cur.w) / (next.w - cur.w)), n, screenW, screenH);
             }
         }
 
@@ -107,11 +96,11 @@ public final class BoxRenderer {
     public void line(double x0, double y0, double z0, double x1, double y1, double z1, float width, int color, int screenW, int screenH) {
         Vector4f a = WorldProjection.toClip(x0, y0, z0, this.clipA);
         Vector4f b = WorldProjection.toClip(x1, y1, z1, this.clipB);
-        if (!(a.w < 0.05F) || !(b.w < 0.05F)) {
-            if (a.w < 0.05F) {
-                a.lerp(b, (0.05F - a.w) / (b.w - a.w));
-            } else if (b.w < 0.05F) {
-                b.lerp(a, (0.05F - b.w) / (a.w - b.w));
+        if (!(a.w < NEAR) || !(b.w < NEAR)) {
+            if (a.w < NEAR) {
+                a.lerp(b, (NEAR - a.w) / (b.w - a.w));
+            } else if (b.w < NEAR) {
+                b.lerp(a, (NEAR - b.w) / (a.w - b.w));
             }
 
             float ax = (a.x / a.w * 0.5F + 0.5F) * screenW;
@@ -120,31 +109,20 @@ public final class BoxRenderer {
             float by = (0.5F - b.y / b.w * 0.5F) * screenH;
             float dx = bx - ax;
             float dy = by - ay;
-            float[] p = new float[]{-dx, dx, -dy, dy};
-            float[] q = new float[]{ax + 16.0F, screenW + 16.0F - ax, ay + 16.0F, screenH + 16.0F - ay};
-            float t0 = 0.0F;
-            float t1 = 1.0F;
+            this.t0 = 0.0F;
+            this.t1 = 1.0F;
+            if (!this.cut(-dx, ax + SCREEN_PAD) || !this.cut(dx, screenW + SCREEN_PAD - ax) || !this.cut(-dy, ay + SCREEN_PAD)
+                || !this.cut(dy, screenH + SCREEN_PAD - ay)) return;
 
-            for (int i = 0; i < 4; i++) {
-                if (p[i] == 0.0F) {
-                    if (q[i] < 0.0F) {
-                        return;
-                    }
-                } else {
-                    float t = q[i] / p[i];
-                    if (p[i] < 0.0F) {
-                        t0 = Math.max(t0, t);
-                    } else {
-                        t1 = Math.min(t1, t);
-                    }
-
-                    if (t0 > t1) {
-                        return;
-                    }
-                }
-            }
-
-            Canvas.line(ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1, width, color);
+            Canvas.line(ax + dx * this.t0, ay + dy * this.t0, ax + dx * this.t1, ay + dy * this.t1, width, color);
         }
+    }
+
+    /** Shortens the line to one side of the screen; false if nothing of it is left. */
+    private boolean cut(float p, float q) {
+        if (p == 0.0F) return q >= 0.0F;
+        if (p < 0.0F) this.t0 = Math.max(this.t0, q / p);
+        else this.t1 = Math.min(this.t1, q / p);
+        return this.t0 <= this.t1;
     }
 }

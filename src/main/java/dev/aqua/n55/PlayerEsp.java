@@ -14,8 +14,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
 
 public class PlayerEsp extends Nova {
     private static final String HEALTH = "Health";
@@ -43,34 +43,55 @@ public class PlayerEsp extends Nova {
 
     public PlayerEsp() { super(Visuals.Group.WORLD, "Player ESP", "Highlights players through walls with frosted boxes."); }
 
-    /** Farthest first, so the nearest ends up on top. */
-    private List<Shown> shown(WorldOverlay.Frame frame) {
+    private static final Comparator<Shown> FARTHEST = Comparator.comparingDouble(s -> -s.distance);
+    private final List<Shown> shown = new ArrayList<>();
+    private int made = -1;
+
+    /** Farthest first, so the nearest ends up on top. Who is shown is worked out once a tick. */
+    private List<Shown> shown() {
+        if (this.made == Seen.tick()) return this.shown;
+        this.made = Seen.tick();
+        this.shown.clear();
         double max = this.range.get() * this.range.get();
-        List<Shown> list = new ArrayList<>();
-        for (Player player : mc.level.players()) {
-            if (player == mc.player && (!this.showSelf.get() || mc.options.getCameraType().isFirstPerson())) continue;
+        List<LivingEntity> all = Seen.living();
+        for (int i = 0; i < all.size(); i++) {
+            if (!(all.get(i) instanceof Player player) || player == mc.player && !this.showSelf.get()) continue;
             if (player.isSpectator() || !player.isAlive() || !this.invisible.get() && player.isInvisibleTo(mc.player)) continue;
             double distance = player.distanceToSqr(mc.player);
-            if (distance > max) continue;
-            Shown box = project(player, frame, Math.sqrt(distance));
-            if (box != null) list.add(box);
+            if (distance <= max) this.shown.add(new Shown(player, Math.sqrt(distance)));
         }
-        list.sort(Comparator.comparingDouble(s -> -s.distance));
-        return list;
+        this.shown.sort(FARTHEST);
+        return this.shown;
     }
 
-    private static Shown project(Player player, WorldOverlay.Frame frame, double distance) {
-        AABB b = WorldOverlay.lerpedBox(player, frame.partialTick).inflate(0.1, 0.05, 0.1);
+    @Override
+    void onSettingChanged(Option<?> option) { this.made = -1; }
+
+    @Override
+    void onDisable() {
+        this.shown.clear();
+        this.made = -1;
+    }
+
+    /** Finds a player's box on the screen of this frame; false if there is none. */
+    private static boolean project(Shown box, WorldOverlay.Frame frame) {
+        if (box.player.isRemoved() || box.player == mc.player && mc.options.getCameraType().isFirstPerson()) return false;
+        frame.take(box.player, 0.0);
+        frame.grow(0.1, 0.05, 0.1);
+        if (!frame.sees()) return false;
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         for (int i = 0; i < 8; i++) {
-            if (!frame.project(BoxRenderer.cornerX(b, i), BoxRenderer.cornerY(b, i), BoxRenderer.cornerZ(b, i))) return null;
+            if (!frame.project(frame.cornerX(i), frame.cornerY(i), frame.cornerZ(i))) return false;
             minX = Math.min(minX, frame.sx);
             maxX = Math.max(maxX, frame.sx);
             minY = Math.min(minY, frame.sy);
             maxY = Math.max(maxY, frame.sy);
         }
-        return maxX < 0 || maxY < 0 || minX > frame.screenW || minY > frame.screenH ? null
-            : new Shown(player, minX, minY, maxX - minX, maxY - minY, distance);
+        box.x = minX;
+        box.y = minY;
+        box.w = maxX - minX;
+        box.h = maxY - minY;
+        return maxX >= 0 && maxY >= 0 && minX <= frame.screenW && minY <= frame.screenH;
     }
 
     static float healthFraction(Player player) {
@@ -90,7 +111,8 @@ public class PlayerEsp extends Nova {
 
     @Override
     void render(WorldOverlay.Frame frame) {
-        for (Shown box : this.shown(frame)) this.drawBox(box, frame);
+        List<Shown> all = this.shown();
+        for (int i = 0; i < all.size(); i++) if (project(all.get(i), frame)) this.drawBox(all.get(i), frame);
     }
 
     private void drawBox(Shown box, WorldOverlay.Frame frame) {
@@ -119,13 +141,14 @@ public class PlayerEsp extends Nova {
 
     private static void drawCorners(float x, float y, float w, float h, float line, int color) {
         float len = Math.min(w, h) * 0.25F;
-        float[][] corners = {{x, y, 1, 1}, {x + w, y, -1, 1}, {x, y + h, 1, -1}, {x + w, y + h, -1, -1}};
         for (int pass = 0; pass < 2; pass++) {
             int c = pass == 0 ? 0x70000000 : color;
             float width = pass == 0 ? line + 1.5F : line;
-            for (float[] k : corners) {
-                Canvas.line(k[0], k[1], k[0] + k[2] * len, k[1], width, c);
-                Canvas.line(k[0], k[1], k[0], k[1] + k[3] * len, width, c);
+            for (int corner = 0; corner < 4; corner++) {
+                boolean right = (corner & 1) != 0, low = corner >= 2;
+                float cx = right ? x + w : x, cy = low ? y + h : y;
+                Canvas.line(cx, cy, right ? cx - len : cx + len, cy, width, c);
+                Canvas.line(cx, cy, cx, low ? cy - len : cy + len, width, c);
             }
         }
     }
@@ -133,10 +156,24 @@ public class PlayerEsp extends Nova {
     @Override
     void labels(WorldOverlay.Frame frame) {
         if (!this.nameTag.get() || NameTags.showsPlayers()) return;
-        for (Shown box : this.shown(frame))
-            frame.label(Look.name(box.player), Math.round(box.distance) + "m", box.x + box.w / 2.0F, box.y + box.h + frame.tagHeight() + 2.0F,
-                this.colorFor(box.player));
+        List<Shown> all = this.shown();
+        for (int i = 0; i < all.size(); i++) {
+            Shown box = all.get(i);
+            if (project(box, frame))
+                frame.label(Look.name(box.player), box.away, box.x + box.w / 2.0F, box.y + box.h + frame.tagHeight() + 2.0F, this.colorFor(box.player));
+        }
     }
 
-    private record Shown(Player player, float x, float y, float w, float h, double distance) {}
+    private static final class Shown {
+        final Player player;
+        final double distance;
+        final String away;
+        float x, y, w, h;
+
+        Shown(Player player, double distance) {
+            this.player = player;
+            this.distance = distance;
+            this.away = Math.round(distance) + "m";
+        }
+    }
 }

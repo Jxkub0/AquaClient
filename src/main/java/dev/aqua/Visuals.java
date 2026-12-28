@@ -130,14 +130,14 @@ public final class Visuals {
 
     static boolean available(Module m) {
         VisualSource source = sourceOf(m);
-        return source == null || source == Config.data.visualSource;
+        return source == null || source == Config.data.visualSource || Config.data.standalone.contains(m.name);
     }
 
     /** Switches to the set m belongs to, if it is in the other one. */
     static void reach(Module m) { if (!available(m)) use(sourceOf(m)); }
 
     /** What takes over from m in the other set; empty if nothing does. */
-    private static List<Module> counterparts(Module m) {
+    static List<Module> counterparts(Module m) {
         if (m.name.equals("esp")) {
             List<String> before = ESP.stream().filter(Config.data.visualsPaused::contains).toList();
             return (before.isEmpty() ? ESP : before).stream().map(Modules.get()::get).toList();
@@ -182,6 +182,7 @@ public final class Visuals {
     private static void settle() {
         boolean swap = adjusting;
         adjusting = false;
+        if (!Config.data.standalone.isEmpty()) single();
         boolean settled = true;
         for (Module m : Modules.get().getActive()) settled &= available(m);
         if (settled && !swap) return;
@@ -195,6 +196,21 @@ public final class Visuals {
                 Toasts.push("visual-source", m.title + " needs Visual Source: " + label(sourceOf(m)), Toasts.Kind.BAD);
         }
         if (swap) Toasts.rebase();
+    }
+
+    /** One that is on by itself makes room again for the one that does the same in the set in use, and is nothing special within its own set. */
+    private static void single() {
+        for (String name : List.copyOf(Config.data.standalone)) {
+            Module m = Modules.get().get(name);
+            boolean own = m == null || sourceOf(m) == null || sourceOf(m) == Config.data.visualSource;
+            if (!own && !(m.isActive() && counterparts(m).stream().anyMatch(Module::isActive))) continue;
+            Config.data.standalone.remove(name);
+            if (!own) {
+                Toasts.expectOff(m);
+                m.disable();
+            }
+            Config.save();
+        }
     }
 
     // ---- saving ----

@@ -65,6 +65,7 @@ final class Bridge {
         String q = query.strip().toLowerCase(Locale.ROOT);
         return Modules.get().getAll().stream()
             .filter(m -> tab == null || (tab.equals("Favorites") ? Config.data.favorites.contains(m.name) : tabOf(m).equals(tab)))
+            .filter(m -> !Features.withheld(m))
             .filter(m -> both || Visuals.available(m))
             .filter(m -> addon.equals("All") || source(m).equals(addon))
             .filter(m -> (m.title + "\n" + m.name + "\n" + m.description + "\n" + source(m))

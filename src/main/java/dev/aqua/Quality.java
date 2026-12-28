@@ -21,14 +21,17 @@ import net.minecraft.resources.Identifier;
 public final class Quality {
     private static final Pattern SLOW = Pattern.compile("llvmpipe|softpipe|swiftshader|basic render"),
         SHARED = Pattern.compile("intel(?!.*\\barc\\b)|radeon(\\(tm\\))? graphics|vega \\d+ graphics|mali|adreno|videocore");
-    private static final Identifier HALF = Identifier.fromNamespaceAndPath("aquaclient", "glass_balanced"),
-        QUARTER = Identifier.fromNamespaceAndPath("aquaclient", "glass_lite");
+    /** How high the small copies are that the cheaper blurs work on, see assets/aquaclient/post_effect. */
+    private static final int[] HEIGHTS = {135, 180, 270, 360, 540};
+    private static final Identifier[] BLURS = new Identifier[HEIGHTS.length];
     /** Auto-Lite waits this many seconds of low frame rates to step in, and at least so many to step out again. */
     private static final int SLOW_FOR = 2, FAST_FOR = 5, REST = 10, LONGEST_REST = 160;
 
     private static Config.GlassQuality fitting;
     private static boolean dropped;
     private static int ticks, slow, fast, since, rest = REST;
+
+    static { for (int i = 0; i < HEIGHTS.length; i++) BLURS[i] = Identifier.fromNamespaceAndPath("aquaclient", "glass_" + HEIGHTS[i]); }
 
     private Quality() {}
 
@@ -68,14 +71,22 @@ public final class Quality {
     public static PostChain blur(PostChain vanilla) {
         // Fake Vanilla looks like the game itself, down to its blur.
         if (vanilla == null || Panic.clean()) return vanilla;
+        Minecraft mc = Minecraft.getInstance();
         Identifier own = switch (level()) {
-            case BALANCED -> HALF;
-            case LITE -> QUARTER;
+            case BALANCED -> copy(mc.getWindow().getHeight() / 2, 540);
+            case LITE -> copy(mc.getWindow().getHeight() / 4, 270);
             default -> null;
         };
         if (own == null) return vanilla;
-        PostChain chain = Minecraft.getInstance().getShaderManager().getPostChain(own, LevelTargetBundle.MAIN_TARGETS);
+        PostChain chain = mc.getShaderManager().getPostChain(own, LevelTargetBundle.MAIN_TARGETS);
         return chain == null ? vanilla : chain;
+    }
+
+    /** The blur whose copy is about this high, and no higher than most. */
+    private static Identifier copy(int height, int most) {
+        int i = 0;
+        while (i < HEIGHTS.length - 1 && HEIGHTS[i] < most && HEIGHTS[i] < height * 0.85f) i++;
+        return BLURS[i];
     }
 
     static void tick(Minecraft mc) {

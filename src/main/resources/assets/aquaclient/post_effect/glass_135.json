@@ -1,0 +1,85 @@
+{
+  "targets": {
+    "aquaclient:a": {
+      "width": 240,
+      "height": 135
+    },
+    "aquaclient:b": {
+      "width": 240,
+      "height": 135
+    }
+  },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "aquaclient:post/glass_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "minecraft:main",
+          "bilinear": true
+        }
+      ],
+      "output": "aquaclient:a",
+      "uniforms": {
+        "GlassBlur": [
+          {
+            "name": "BlurDir",
+            "type": "vec2",
+            "value": [
+              1.0,
+              0.0
+            ]
+          },
+          {
+            "name": "Strength",
+            "type": "float",
+            "value": 2.0
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "aquaclient:post/glass_blur",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "aquaclient:a",
+          "bilinear": true
+        }
+      ],
+      "output": "aquaclient:b",
+      "uniforms": {
+        "GlassBlur": [
+          {
+            "name": "BlurDir",
+            "type": "vec2",
+            "value": [
+              0.0,
+              1.0
+            ]
+          },
+          {
+            "name": "Strength",
+            "type": "float",
+            "value": 2.0
+          }
+        ]
+      }
+    },
+    {
+      "vertex_shader": "minecraft:core/screenquad",
+      "fragment_shader": "aquaclient:post/glass_up",
+      "inputs": [
+        {
+          "sampler_name": "In",
+          "target": "aquaclient:b",
+          "bilinear": true
+        }
+      ],
+      "output": "minecraft:main",
+      "uniforms": {}
+    }
+  ]
+}

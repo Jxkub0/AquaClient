@@ -20,6 +20,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -33,6 +34,9 @@ import net.minecraft.world.phys.Vec3;
 public class NameTags extends Nova {
     private static final int GREEN = 0xFF55FF55, AMBER = 0xFFFFBB33, RED = 0xFFFF5555;
     private static final int SPAWNER_SEARCH_TICKS = 20;
+    private static final EquipmentSlot[] GEAR = {EquipmentSlot.MAINHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+        EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
+    private static final Comparator<Tag> FARTHEST = Comparator.comparingDouble(t -> -t.depth);
     public final BooleanSetting players = this.add(new BooleanSetting("Players", "Tags above players.", true));
     public final BooleanSetting showSelf = this.add(new BooleanSetting("Show Yourself", "A tag above your own player too, seen in third person.", false));
     public final BooleanSetting replaceVanilla = this.add(
@@ -47,7 +51,8 @@ public class NameTags extends Nova {
     public final NumberSetting scale = this.add(new NumberSetting("Scale", "How big the tags are.", 1.0, 0.5, 3.0, 0.1).suffix("x"));
     public final NumberSetting range = this.add(new NumberSetting("Range", "How far away tags are shown.", 200.0, 10.0, 500.0, 10.0).suffix(" blocks"));
     private final Map<BlockPos, String> spawnerNames = new LinkedHashMap<>();
-    private int ticks;
+    private final List<Tag> tags = new ArrayList<>(), near = new ArrayList<>();
+    private int ticks, made = -1;
 
     public NameTags() { super(Visuals.Group.WORLD, "Name Tags", "Clear name tags with health, ping and gear above players, items and spawners."); }
 
@@ -63,7 +68,12 @@ public class NameTags extends Nova {
     }
 
     @Override
-    void onDisable() { this.spawnerNames.clear(); }
+    void onDisable() {
+        this.spawnerNames.clear();
+        this.tags.clear();
+        this.near.clear();
+        this.made = -1;
+    }
 
     @Override
     void tick() {
@@ -91,41 +101,77 @@ public class NameTags extends Nova {
 
     @Override
     void labels(WorldOverlay.Frame frame) {
+        List<Tag> tags = this.known();
+        this.near.clear();
+        for (int i = 0; i < tags.size(); i++) if (this.project(tags.get(i), frame)) this.near.add(tags.get(i));
+        this.near.sort(FARTHEST);
+        for (int i = 0; i < this.near.size(); i++) {
+            Tag tag = this.near.get(i);
+            frame.label(tag.text, tag.color, 0, tag.parts, tag.bar, tag.barColor, tag.gear, tag.scale, tag.x, tag.y);
+        }
+    }
+
+    /** Everything with a tag and what the tag says, worked out once a tick. */
+    private List<Tag> known() {
+        if (this.made == Seen.tick()) return this.tags;
+        this.made = Seen.tick();
+        this.tags.clear();
         Vec3 camera = WorldProjection.cameraPos();
         double max = this.range.get() * this.range.get();
-        List<Tag> tags = new ArrayList<>();
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            boolean item = entity instanceof ItemEntity;
-            if (!(item ? this.items.get() : entity instanceof Player player && this.players.get() && !player.isSpectator()
-                && (player != mc.player || this.showSelf.get() && !mc.options.getCameraType().isFirstPerson()))) continue;
-            if (entity.isRemoved() || entity.distanceToSqr(camera) > max) continue;
-            Vec3 at = WorldOverlay.lerped(entity, frame.partialTick).add(0.0, entity.getBbHeight() + (item ? 0.25 : 0.5), 0.0);
-            this.project(tags, frame, camera, at, entity, null);
+        if (this.players.get()) {
+            List<LivingEntity> all = Seen.living();
+            for (int i = 0; i < all.size(); i++)
+                if (all.get(i) instanceof Player player && !player.isSpectator() && (player != mc.player || this.showSelf.get())
+                    && player.distanceToSqr(camera) <= max) this.tags.add(this.player(player));
         }
-        this.spawnerNames.forEach((pos, name) -> this.project(tags, frame, camera, Vec3.atCenterOf(pos).add(0.0, 0.75, 0.0), null, name));
-        tags.sort(Comparator.comparingDouble(t -> -t.depth));
-        for (Tag tag : tags) {
-            if (tag.entity instanceof Player player) this.player(frame, player, tag);
-            else if (tag.entity instanceof ItemEntity item) {
+        if (this.items.get()) {
+            List<ItemEntity> all = Seen.items();
+            for (int i = 0; i < all.size(); i++) {
+                ItemEntity item = all.get(i);
                 ItemStack stack = item.getItem();
-                if (!stack.isEmpty()) plain(frame, tag, stack.getHoverName().getString(), stack.getCount() > 1 ? "x" + stack.getCount() : "");
-            } else plain(frame, tag, tag.spawner, "");
+                if (stack.isEmpty() || item.distanceToSqr(camera) > max) continue;
+                Tag tag = new Tag(stack.getHoverName().getString(), 0, stack.getCount() > 1 ? List.of(new WorldOverlay.Part("x" + stack.getCount(), 0)) : List.of());
+                tag.entity = item;
+                tag.above = item.getBbHeight() + 0.25;
+                this.tags.add(tag);
+            }
         }
+        this.spawnerNames.forEach((pos, name) -> {
+            Tag tag = new Tag(name, 0, List.of());
+            tag.at = Vec3.atCenterOf(pos);
+            tag.above = 0.75;
+            this.tags.add(tag);
+        });
+        return this.tags;
     }
 
-    private void project(List<Tag> tags, WorldOverlay.Frame frame, Vec3 camera, Vec3 at, Entity entity, String spawner) {
-        if (!frame.project(at.x, at.y, at.z) || !frame.onScreen(200.0F)) return;
-        double depth = at.distanceTo(camera);
-        float scale = this.scale.get().floatValue() * (float) Mth.clamp(1.0 - depth * 0.01, 0.5, 1.0);
-        tags.add(new Tag(frame.sx, frame.sy, scale, depth, entity, spawner));
+    @Override
+    void onSettingChanged(Option<?> option) { this.made = -1; }
+
+    private boolean project(Tag tag, WorldOverlay.Frame frame) {
+        double x, y, z;
+        if (tag.entity != null) {
+            Entity entity = tag.entity;
+            if (entity.isRemoved() || entity == mc.player && mc.options.getCameraType().isFirstPerson()) return false;
+            x = Mth.lerp(frame.partialTick, entity.xOld, entity.getX());
+            y = Mth.lerp(frame.partialTick, entity.yOld, entity.getY());
+            z = Mth.lerp(frame.partialTick, entity.zOld, entity.getZ());
+        } else {
+            x = tag.at.x;
+            y = tag.at.y;
+            z = tag.at.z;
+        }
+        y += tag.above;
+        if (!frame.project(x, y, z) || !frame.onScreen(200.0F)) return false;
+        Vec3 camera = WorldProjection.cameraPos();
+        tag.depth = Math.sqrt(camera.distanceToSqr(x, y, z));
+        tag.scale = this.scale.get().floatValue() * (float) Mth.clamp(1.0 - tag.depth * 0.01, 0.5, 1.0);
+        tag.x = frame.sx;
+        tag.y = frame.sy;
+        return true;
     }
 
-    private static void plain(WorldOverlay.Frame frame, Tag tag, String text, String detail) {
-        List<WorldOverlay.Part> parts = detail.isEmpty() ? List.of() : List.of(new WorldOverlay.Part(detail, 0));
-        frame.label(text, 0, 0, parts, -1.0F, 0, List.of(), tag.scale, tag.x, tag.y);
-    }
-
-    private void player(WorldOverlay.Frame frame, Player player, Tag tag) {
+    private Tag player(Player player) {
         float fraction = PlayerEsp.healthFraction(player);
         int healthColor = fraction <= 0.33F ? RED : fraction <= 0.66F ? AMBER : GREEN;
         List<WorldOverlay.Part> parts = new ArrayList<>();
@@ -137,19 +183,43 @@ public class NameTags extends Nova {
             parts.add(new WorldOverlay.Part(latency + "ms", latency < 100 ? GREEN : latency < 200 ? AMBER : RED));
         }
         if (this.distance.get()) parts.add(new WorldOverlay.Part(Math.round(player.distanceTo(mc.player) * 10.0F) / 10.0 + "m", 0));
-        frame.label(Look.name(player), Look.friend(player), 0, parts, this.health.get() ? fraction : -1.0F, healthColor,
-            this.armor.get() ? gear(player) : List.of(), tag.scale, tag.x, tag.y);
+        Tag tag = new Tag(Look.name(player), Look.friend(player), parts);
+        tag.entity = player;
+        tag.above = player.getBbHeight() + 0.5;
+        if (this.health.get()) tag.bar = fraction;
+        tag.barColor = healthColor;
+        if (this.armor.get()) tag.gear = gear(player);
+        return tag;
     }
 
     private static List<ItemStack> gear(Player player) {
         List<ItemStack> gear = new ArrayList<>();
-        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.MAINHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
-            EquipmentSlot.FEET, EquipmentSlot.OFFHAND}) {
+        for (EquipmentSlot slot : GEAR) {
             ItemStack stack = player.getItemBySlot(slot);
             if (!stack.isEmpty()) gear.add(stack);
         }
         return gear;
     }
 
-    private record Tag(float x, float y, float scale, double depth, Entity entity, String spawner) {}
+    private static final class Tag {
+        final String text;
+        final int color;
+        final List<WorldOverlay.Part> parts;
+        /** What it is over: an entity, or a place. */
+        Entity entity;
+        Vec3 at;
+        double above;
+        float bar = -1.0F;
+        int barColor;
+        List<ItemStack> gear = List.of();
+        /** Where it is in this frame. */
+        float x, y, scale;
+        double depth;
+
+        Tag(String text, int color, List<WorldOverlay.Part> parts) {
+            this.text = text;
+            this.color = color;
+            this.parts = parts;
+        }
+    }
 }
