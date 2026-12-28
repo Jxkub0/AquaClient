@@ -7,8 +7,10 @@
  */
 package dev.aqua;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 
 /** Moves, resizes and restyles everything on the HUD over the live game view. */
@@ -25,6 +27,28 @@ final class HudEditorScreen extends GlassScreen {
     private boolean folded, screens;
     private int first;
 
+    private final Screen back;
+    /** Ours and, below them, those of the game. */
+    private List<HudOverlay.Item> all = List.of(), of;
+
+    HudEditorScreen() { this(null, null); }
+
+    /** back: where Done leads to, null for the settings. picked: what to start with, or null. */
+    HudEditorScreen(Screen back, HudOverlay.Item picked) {
+        this.back = back;
+        this.picked = picked;
+        if (picked != null) first = Math.max(0, everything().indexOf(picked)) / 12 * 12;
+    }
+
+    private List<HudOverlay.Item> everything() {
+        List<HudOverlay.Item> ours = HudOverlay.items();
+        if (of == ours) return all;
+        of = ours;
+        all = new ArrayList<>(ours);
+        all.addAll(GameHud.all());
+        return all;
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         // No blur: positions are judged against the real game view.
@@ -35,12 +59,14 @@ final class HudEditorScreen extends GlassScreen {
     protected void draw() {
         Theme.preview = null;
         float w = viewWidth(), h = viewHeight();
-        List<HudOverlay.Item> items = HudOverlay.items();
+        List<HudOverlay.Item> items = everything();
         if (picked != null && !items.contains(picked)) picked = null;
         at(0, 0, viewX(), viewY(), 1, () -> {
             box(0, 0, w, h, 0, 0x30000000, 0);
             if (Config.data.hud.snap) grid(w, h);
-            for (HudOverlay.Item item : items) if (item != picked) widget(item, w, h);
+            // The game's own parts lie below, so they never cover one of ours.
+            for (int i = HudOverlay.items().size(); i < items.size(); i++) if (items.get(i) != picked) widget(items.get(i), w, h);
+            for (int i = 0; i < HudOverlay.items().size(); i++) if (items.get(i) != picked) widget(items.get(i), w, h);
             // Whatever lies over it, the picked one can be reached.
             if (picked != null) widget(picked, w, h);
         });
@@ -62,13 +88,14 @@ final class HudEditorScreen extends GlassScreen {
 
     private void widget(HudOverlay.Item item, float w, float h) {
         HudOverlay.Layout l = HudOverlay.layout(glass, item, w, h, true);
-        if (item.on()) HudOverlay.draw(glass, l);
+        if (item instanceof GameHud part) game(part, l);
+        else if (item.on()) HudOverlay.draw(glass, l);
         else {
             // Those that are off only show up once picked or under the mouse, or the screen would be full of them.
             boolean seen = item == picked || hovered(l.x(), l.y(), l.w(), l.h());
             g.nextStratum();
-            box(l.x(), l.y(), l.w(), l.h(), 10, Theme.alpha(Theme.pill(), seen ? 0.5f : 0.2f), Theme.alpha(Theme.edge(), seen ? 0.8f : 0.35f));
-            fitted(item.label() + " (off)", l.x() + l.w() / 2, l.y() + l.h() / 2, 13, seen ? 0xD0FFFFFF : 0x60FFFFFF, l.w() - 12);
+            box(l.x(), l.y(), l.w(), l.h(), 10, seen ? Theme.alpha(Theme.popup(), 0.85f) : Theme.alpha(Theme.pill(), 0.4f), seen ? Theme.edge() : 0);
+            if (seen) fitted(item.label() + " (off)", l.x() + l.w() / 2, l.y() + l.h() / 2, 13, Theme.text(), l.w() - 12);
         }
         boolean chosen = item == picked;
         if (held == item || chosen || held == null && hovered(l.x(), l.y(), l.w(), l.h()))
@@ -82,6 +109,29 @@ final class HudEditorScreen extends GlassScreen {
         box(cx - 3, cy - 3, 6, 6, 3, Theme.WHITE, 0);
         drag(cx - 12, cy - 12, 24, 24, (x, y) -> move(item, x, y, w, h, true));
     }
+
+    /** The game draws it itself, if there is anything to draw right now; otherwise its place is marked. */
+    private void game(GameHud part, HudOverlay.Layout l) {
+        if (part.there()) return;
+        boolean seen = part == picked || hovered(l.x(), l.y(), l.w(), l.h()), board = part == GameHud.scoreboard();
+        if (!seen && !(board && part.on())) return;
+        g.nextStratum();
+        box(l.x(), l.y(), l.w(), l.h(), Math.min(10, l.h() / 3), Theme.alpha(Theme.popup(), 0.75f), Theme.edge());
+        String says = part.on() ? part.label() : part.label() + " (hidden)";
+        if (!board || !part.on()) {
+            fitted(says, l.x() + l.w() / 2, l.y() + l.h() / 2, Math.min(13, l.h() * 0.7f), Theme.text(), l.w() - 10);
+            return;
+        }
+        // There is none on this server: an example to move around.
+        float row = l.h() / 6;
+        fitted(says, l.x() + l.w() / 2, l.y() + row / 2, row * 0.7f, Theme.text(), l.w() - 10);
+        for (int i = 1; i < 6; i++) {
+            line(EXAMPLE[i - 1], l.x() + 8, l.y() + row * (i + 0.5f), row * 0.6f, Theme.dim(), l.w() * 0.7f);
+            text(DIGITS[i - 1], l.x() + l.w() - 8 - textWidth(DIGITS[i - 1], row * 0.6f), l.y() + row * (i + 0.5f), row * 0.6f, Theme.WARN);
+        }
+    }
+
+    private static final String[] EXAMPLE = {"Kills", "Deaths", "Coins", "Online", "Level"}, DIGITS = {"12", "3", "480", "27", "9"};
 
     private void move(HudOverlay.Item item, float mouseX, float mouseY, float w, float h, boolean size) {
         HudOverlay.Layout l = HudOverlay.layout(glass, item, w, h, true);
@@ -101,7 +151,7 @@ final class HudEditorScreen extends GlassScreen {
             float wide = Math.abs(mouseX - fx) / l.w(), high = Math.abs(mouseY - fy) / l.h();
             item.scale(item.scale() * (l.w() > l.h() ? wide : high));
             HudOverlay.Layout now = HudOverlay.layout(glass, item, w, h, true);
-            at.place(fraction(at.x > 0.5f ? fx - now.w() : fx, now.w(), w), fraction(at.y > 0.5f ? fy - now.h() : fy, now.h(), h));
+            item.moveTo(at.x > 0.5f ? fx - now.w() : fx, at.y > 0.5f ? fy - now.h() : fy, now, w, h);
             return;
         }
         float x = Math.clamp(mouseX - grabX, 0, Math.max(0, w - l.w()));
@@ -111,11 +161,7 @@ final class HudEditorScreen extends GlassScreen {
             if (!Float.isNaN(sx)) { x = sx; guideX = guide(sx, l.w(), w); }
             if (!Float.isNaN(sy)) { y = sy; guideY = guide(sy, l.h(), h); }
         }
-        at.place(fraction(x, l.w(), w), fraction(y, l.h(), h));
-    }
-
-    private static float fraction(float pos, float size, float total) {
-        return total > size ? Math.clamp(pos / (total - size), 0f, 1f) : 0;
+        item.moveTo(x, y, l, w, h);
     }
 
     /** The edge, margin, centre or grid position within reach, or NaN. Edges and centre win over the grid. */
@@ -146,8 +192,15 @@ final class HudEditorScreen extends GlassScreen {
         box(x, y, 540, 44, 22, Theme.popup(), Theme.specular());
         click(x, y, 540, 44, () -> {});
         button(x + 7, y + 7, 168, 30, "Snap to Grid: " + (hud.snap ? "On" : "Off"), hud.snap, () -> hud.snap = !hud.snap);
-        button(x + 183, y + 7, 168, 30, "Reset Positions", false, hud::resetPositions);
+        button(x + 183, y + 7, 168, 30, "Reset Positions", false, HudEditorScreen::reset);
         button(x + 359, y + 7, 174, 30, "Done", true, this::onClose);
+    }
+
+    /** Everything back to where it came, the game's own parts too. */
+    static void reset() {
+        Config.data.hud.resetPositions();
+        for (GameHud part : GameHud.all()) part.resetStyle();
+        Config.save();
     }
 
     private void panel(List<HudOverlay.Item> items) {
@@ -157,7 +210,7 @@ final class HudEditorScreen extends GlassScreen {
         orb(x + w - 50, y + h - 30, 90, Theme.orbB());
         box(x, y, w, h, 18, Theme.popup(), Theme.edge());
         click(x, y, w, h, () -> {});
-        fitted("Edit HUD  •  drag to move, corner to resize, right-click to show or hide", x + w / 2, y + 18, 13, Theme.dim(), w - 90);
+        fitted(MenuText.HUD_EDITOR.show(), x + w / 2, y + 18, 13, Theme.dim(), w - 90);
         float[] from = {panelX, panelY, Float.NaN, 0};
         drag(x, y, w - 40, 36, (mx, my) -> {
             if (Float.isNaN(from[2])) {
@@ -205,6 +258,12 @@ final class HudEditorScreen extends GlassScreen {
         line(item.label(), l, y + 18, 16, Theme.text(), 180);
         button(l + 196, y + 6, 90, 24, item.on() ? "On" : "Off", item.on(), item::flip);
         tuner(l, y + 46, w, "Size", Math.round(item.scale() * 100) + "%", (item.scale() - 0.5f) / 1.5f, v -> item.scale(Math.round((0.5f + v * 1.5f) * 20) / 20f));
+        if (item instanceof GameHud) {
+            line("Drawn by Minecraft. Moving it switches on", l, y + 80, 12, Theme.faint(), w);
+            line("\"" + item.label() + "\" in the Mod Hub.", l, y + 98, 12, Theme.faint(), w);
+            button(r + 150, y + 6, 136, 24, "Reset", false, item::resetStyle);
+            return;
+        }
         tuner(l, y + 72, w, "Opacity", Math.round(item.opacity() * 100) + "%", (item.opacity() - 0.1f) / 0.9f, v -> item.opacity(0.1f + v * 0.9f));
         tuner(l, y + 98, w, "Corner Radius", c.corner < 0 ? "theme" : Math.round(c.corner) + " px", (c.corner + 1) / 25, v -> c.corner = Math.round(v * 25) - 1);
         label("Border", l, y + 126, 14, Theme.text(), 90);
@@ -293,6 +352,6 @@ final class HudEditorScreen extends GlassScreen {
     /** Closing also saves, see GlassScreen.removed. */
     @Override
     public void onClose() {
-        minecraft.gui.setScreen(HubScreen.settings());
+        minecraft.gui.setScreen(back == null ? HubScreen.settings() : back);
     }
 }

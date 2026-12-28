@@ -172,7 +172,7 @@ final class GalleryScreen extends GlassScreen {
         if (large != null) large.begin();
         if (look != null) preview();
         else {
-            header(68, 48, Config.user());
+            brand(644, 68, 48, MenuText.GALLERY_TITLE.show(), MenuText.GALLERY_LINE.show());
             orb(X + 110, Y + 90, 220, Theme.orbA());
             orb(X + W - 100, Y + H - 110, 220, Theme.orbB());
             box(X - 16, Y - 14, W + 32, H + 28, 18, Theme.panel(), Theme.edge());
@@ -298,7 +298,7 @@ final class GalleryScreen extends GlassScreen {
             from[0] = x;
         });
         if (!dragging()) from[0] = -1;
-        header(68, 48, Config.user());
+        brand(644, 68, 48, MenuText.GALLERY_TITLE.show(), MenuText.GALLERY_LINE.show());
         float x = X + 60, y = 610, w = W - 120;
         orb(x + 80, y + 30, 120, Theme.orbA());
         orb(x + w - 80, y + 30, 120, Theme.orbB());

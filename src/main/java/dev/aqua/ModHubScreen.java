@@ -164,12 +164,14 @@ final class ModHubScreen extends GlassScreen {
         find();
         orb(X + 110, Y + 90, 220, Theme.orbA());
         orb(X + W - 100, Y + H - 110, 220, Theme.orbB());
-        header(68, 48, Config.user());
+        MenuText.hub = on;
+        brand(644, 68, 48, MenuText.HUB_TITLE.show(), MenuText.HUB_LINE.show());
         box(X - 16, Y - 14, W + 32, H + 28, 18, Theme.panel(), Theme.edge());
 
         icon("Addons", X + 2, Y + 15, Theme.text());
-        text("Mod Hub", X + 24, Y + 15, 20, Theme.text());
-        line(on + (category.equals(ALL) && !search.getValue().isBlank() ? " switched on • searching all bundles and addons" : " switched on • everything built in, nothing to download"), X + 122, Y + 16, 13, Theme.dim(), 330);
+        line(MenuText.HUB_NAME.show(), X + 24, Y + 15, 20, Theme.text(), 200);
+        float named = Math.max(98, Math.min(200, textWidth(MenuText.HUB_NAME.show(), 20)) + 16);
+        line(category.equals(ALL) && !search.getValue().isBlank() ? on + " switched on • searching all bundles and addons" : MenuText.HUB_ABOUT.show(), X + 24 + named, Y + 16, 13, Theme.dim(), 428 - named);
         boolean focused = getFocused() == search;
         String q = search.getValue();
         box(X + 470, Y, 384, 30, 8, Theme.pill(), focused ? Theme.specular() : Theme.edge());
@@ -198,7 +200,7 @@ final class ModHubScreen extends GlassScreen {
         for (int i = 0; i < per && page * per + i < found.size(); i++)
             card(found.get(page * per + i), X + i % COLUMNS * (wide + gap), top + i / COLUMNS * (high + 9), wide, high);
         if (found.isEmpty()) centered(category.equals(STARRED) ? "Star a mod to find it here" : "Nothing in the hub matches", 644, top + 170, 16, Theme.faint());
-        foot(Config.unsaved ? "Settings can't be saved here • they last until you quit" : "Click to switch • Right-click for its settings");
+        foot(Config.unsaved ? "Settings can't be saved here • they last until you quit" : MenuText.HUB_FOOTER.show());
     }
 
     private void foot(String hint) {

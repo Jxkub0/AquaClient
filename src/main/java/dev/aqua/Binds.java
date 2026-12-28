@@ -52,6 +52,7 @@ final class Binds {
                 List<String> others = new ArrayList<>();
                 for (Module other : same) if (other != m) others.add(other.title);
                 if (Panic.KEY.isSet() && !m.keybind.hasMods() && Panic.KEY.key.equals(m.keybind.key)) others.add("Panic Key");
+                if (AquaMenu.KEY.isSet() && !m.keybind.hasMods() && AquaMenu.KEY.key.equals(m.keybind.key) && AquaMenu.yields() == null) others.add("Aqua Menu");
                 if (!m.keybind.hasMods() && m.keybind.key.getName().equals(KeyBinds.OPEN_GUI.saveString())) others.add("Open Menu");
                 if (!others.isEmpty()) out.put(m, others.size() > 2 ? others.getFirst() + " +" + (others.size() - 1) : String.join(", ", others));
             }
@@ -62,17 +63,22 @@ final class Binds {
     static Use taken(Keybind target, Keybind wanted) {
         if (!wanted.hasMods() && wanted.key.getName().equals(KeyBinds.OPEN_GUI.saveString())) return new Use("Open Menu", null);
         if (target != Panic.KEY && Panic.KEY.isSet() && !wanted.hasMods() && Panic.KEY.key.equals(wanted.key)) return new Use("Panic Key", Panic.KEY);
+        if (target != AquaMenu.KEY && AquaMenu.KEY.isSet() && !wanted.hasMods() && AquaMenu.KEY.key.equals(wanted.key)) return new Use("Aqua Menu", AquaMenu.KEY);
         for (Module m : Modules.get().getAll())
             if (m.keybind != target && m.keybind.isSet() && Visuals.available(m) && m.keybind.toString().equals(wanted.toString()))
                 return new Use(m.title, m.keybind);
         return null;
     }
 
+    /** What has to be told once a key of ours has changed; null for that of a module. */
+    static Runnable then(Keybind bind) { return bind == Panic.KEY ? Panic::rebound : bind == AquaMenu.KEY ? AquaMenu::rebound : null; }
+
     interface Told { void bind(String what, String key, boolean on); }
 
     /** Every key in use: ours, those of modules, and those that modules that are on have among their options. */
     static void each(Told to) {
         to.bind("Open Menu", KeyBinds.OPEN_GUI.getTranslatedKeyMessage().getString(), true);
+        if (AquaMenu.KEY.isSet() && AquaMenu.yields() == null) to.bind("Aqua Menu", AquaMenu.KEY.toString(), true);
         if (Panic.KEY.isSet()) to.bind("Panic" + Panic.guarded(), Panic.KEY.toString(), true);
         List<Module> all = new ArrayList<>(Modules.get().getAll());
         all.sort(java.util.Comparator.comparing(m -> m.title));

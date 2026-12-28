@@ -271,7 +271,7 @@ final class CheatSheet extends HudVisual {
         p.orb(x + w - 60, y + h - 40, 110, Theme.orbB());
         p.glow(x, y, w, h, 16, Theme.accent(), 3);
         p.box(x, y, w, h, 16, Theme.popup(), Theme.specular());
-        HudOverlay.text(p, "Keybinds", x + 16, y + 16, 15, Theme.text());
+        HudOverlay.text(p, MenuText.HUD_KEYBINDS.show(), x + 16, y + 16, 15, Theme.text());
         p.box(x + 1, y + HEAD - 1, w - 2, 1, 0, Theme.edge(), 0);
         for (int i = 0; i < binds.size(); i++) {
             Bind b = binds.get(i);

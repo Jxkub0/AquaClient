@@ -105,6 +105,94 @@ public final class Config {
         public float blur = 5;
     }
 
+    // ---- the Aqua Menu, see AquaMenu ----
+    /** What a button of it opens. */
+    public enum Opens { MOD_HUB, MODULE_SELECTOR, SETTINGS }
+
+    /** A line of text. x and y are how far it was moved; tint is a color, or below 0 for that of the theme. */
+    public static final class Slot {
+        public String text = "";
+        public boolean show = true, glow;
+        public float size = 16, x, y;
+        public Align align = Align.CENTER;
+        public int tint = -1;
+
+        public Slot() {}
+        Slot(String text, float size, boolean glow) {
+            this.text = text;
+            this.size = size;
+            this.glow = glow;
+        }
+
+        private static Slot sane(Slot slot, Slot fallback) {
+            if (slot == null) return fallback;
+            slot.text = slot.text == null ? fallback.text : words(slot.text);
+            slot.size = Data.range(slot.size, 10, 72, fallback.size);
+            slot.x = Data.range(slot.x, -1288, 1288, 0);
+            slot.y = Data.range(slot.y, -724, 724, 0);
+            if (slot.align == null) slot.align = Align.CENTER;
+            if (slot.tint >= 0) slot.tint &= 0xFFFFFF;
+            return slot;
+        }
+    }
+
+    public static final class Launch {
+        public Opens opens;
+        /** Empty for the usual name. */
+        public String label = "";
+        public float x, y;
+
+        public Launch() {}
+        Launch(Opens opens) { this.opens = opens; }
+    }
+
+    public static final class Launcher {
+        public Slot title = new Slot("Aqua Client", 42, true), tagline = new Slot("{name} • {version}", 16, false);
+        public Slot status = new Slot("{fps} FPS  •  {time}  •  {mods} modules on", 15, false);
+        public Slot hint = new Slot("Click the pencil to edit all of this, or drag it anywhere  •  Esc closes", 13, false);
+        /** From top to bottom, or from left to right. */
+        public List<Launch> buttons = new ArrayList<>(List.of(new Launch(Opens.MOD_HUB), new Launch(Opens.MODULE_SELECTOR), new Launch(Opens.SETTINGS)));
+        public boolean row, panel = true, pane = true;
+        public float width = 340, height = 58, spacing = 14, opacity = 1;
+        /** The corner of the pane it sits on, from the upper left to the lower right, or below 0 for anywhere: then it is this far from the middle. */
+        public int pencilCorner = 1;
+        public float pencilX, pencilY, pencilSize = 38, pencilOpacity = 1;
+
+        private void sanitize() {
+            Launcher fresh = new Launcher();
+            title = Slot.sane(title, fresh.title);
+            tagline = Slot.sane(tagline, fresh.tagline);
+            status = Slot.sane(status, fresh.status);
+            hint = Slot.sane(hint, fresh.hint);
+            if (buttons == null) buttons = new ArrayList<>();
+            Set<Opens> there = java.util.EnumSet.noneOf(Opens.class);
+            buttons.removeIf(b -> b == null || b.opens == null || !there.add(b.opens));
+            for (Launch b : fresh.buttons) if (!there.contains(b.opens)) buttons.add(b);
+            for (Launch b : buttons) {
+                b.label = b.label == null ? "" : words(b.label);
+                b.x = Data.range(b.x, -1288, 1288, 0);
+                b.y = Data.range(b.y, -724, 724, 0);
+            }
+            width = Data.range(width, 120, 400, 340);
+            height = Data.range(height, 32, 90, 58);
+            spacing = Data.range(spacing, 0, 60, 14);
+            opacity = Data.range(opacity, 0.2f, 1, 1);
+            pencilCorner = Math.clamp(pencilCorner, -1, 3);
+            pencilX = Data.range(pencilX, -3000, 3000, 0);
+            pencilY = Data.range(pencilY, -3000, 3000, 0);
+            pencilSize = Data.range(pencilSize, 24, 64, 38);
+            pencilOpacity = Data.range(pencilOpacity, 0.2f, 1, 1);
+        }
+    }
+
+    static final int MAX_WORDS = 140;
+
+    /** One line that is not too long. */
+    private static String words(String s) {
+        s = s.replaceAll("\\p{Cntrl}", " ");
+        return s.length() > MAX_WORDS ? s.substring(0, MAX_WORDS) : s;
+    }
+
     /** Yart was called 55N until 1.1.5. */
     public enum VisualSource { METEOR, @SerializedName(value = "Yart", alternate = {"YART", "yart", "55N", "55n", "N55"}) YART }
 
@@ -233,6 +321,14 @@ public final class Config {
         /** The key's name, or empty for none. */
         public String panicKey = "";
         public boolean hideHudOnPanic = true;
+        /** The key's name, empty for none, or that of AquaMenu.DEFAULT. */
+        public String aquaMenuKey = AquaMenu.DEFAULT;
+        public Launcher aquaMenu = new Launcher();
+        /** Other texts of our menus that were changed or hidden, by the names in MenuText. */
+        public Map<String, String> menuText = new HashMap<>();
+        public Set<String> menuHidden = new LinkedHashSet<>();
+        /** The pages of the settings from left to right, or empty for the usual order. */
+        public List<String> settingsOrder = new ArrayList<>();
         public GlassStyle glassStyle = GlassStyle.LIQUID;
         public ThemeMode themeMode = ThemeMode.CLEAR;
         public Accent accent = Accent.AQUA_MIX;
@@ -314,6 +410,16 @@ public final class Config {
             name = name == null ? "" : name.strip();
             if (name.length() > MAX_NAME) name = name.substring(0, MAX_NAME).strip();
             if (panicKey == null || Panic.parse(panicKey) == null) panicKey = "";
+            if (aquaMenuKey == null || !aquaMenuKey.equals(AquaMenu.DEFAULT) && Panic.parse(aquaMenuKey) == null) aquaMenuKey = "";
+            if (aquaMenu == null) aquaMenu = new Launcher();
+            aquaMenu.sanitize();
+            if (menuText == null) menuText = new HashMap<>();
+            menuText.values().removeIf(Objects::isNull);
+            menuText.replaceAll((name, text) -> words(text));
+            if (menuHidden == null) menuHidden = new LinkedHashSet<>();
+            menuHidden.removeIf(Objects::isNull);
+            if (settingsOrder == null) settingsOrder = new ArrayList<>();
+            settingsOrder.removeIf(Objects::isNull);
             if (favorites == null) favorites = new LinkedHashSet<>();
             if (tabOverrides == null) tabOverrides = new HashMap<>();
             favorites.removeIf(Objects::isNull);
@@ -488,6 +594,8 @@ public final class Config {
         Visuals.applySettings();
         Visuals.adjust();
         Panic.sync();
+        AquaMenu.sync();
+        MenuText.forget();
         save();
     }
 
@@ -512,7 +620,17 @@ public final class Config {
             = data.menuOrbs = true;
         data.starredOnly = data.activeOnly = data.searchEverywhere = data.hideSourceSwitch = false;
         data.hud.resetPositions();
+        resetMenus();
         save();
+    }
+
+    /** The Aqua Menu and all texts as they came; its key stays. */
+    static void resetMenus() {
+        data.aquaMenu = new Launcher();
+        data.menuText = new HashMap<>();
+        data.menuHidden = new LinkedHashSet<>();
+        data.settingsOrder = new ArrayList<>();
+        MenuText.forget();
     }
 
     /** Keybinds, profiles and the theme stay as they are. */

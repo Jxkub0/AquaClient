@@ -15,6 +15,12 @@ Every release is exactly one step of `+0.0.1` after the one before it, and 9 rol
 
 From 1.2.2 on the published numbers go on in steps of `+0.0.1`.
 
+## 1.2.6
+- Aqua Menu: Right Ctrl opens three glass buttons in the middle of the screen, for the Mod Hub, the Module Selector and the Settings. The key is on top of the list in Settings > Keybinds; if something else has Right Ctrl already, that keeps it until you pick a key.
+- Its title, tagline, status and hint can say whatever you like, with size, alignment, glow and color, or be hidden. `{name}`, `{fps}`, `{time}`, `{server}` and others are filled in.
+- The pencil in its corner can be dragged anywhere. A click on it opens the editor: move, rename and reorder the buttons, change the texts of the ClickGUI, Mod Hub, gallery, settings and HUD panels, and put the pages of the settings into your own order. Reset to Default is one click and can be undone.
+- Edit HUD: Minecraft's own scoreboard, hotbar, hearts, boss bars, titles and more can be dragged, resized and hidden like our widgets.
+
 ## 1.2.5
 - Mod Hub: 100 new built-in mods, 335 in all, 20 for each category. Each costs nothing while it is off.
 - HUD: pick-up feed, clocks, sparklines for frames and ping, saturation bar, battery and more; the server's action bar can be moved and styled.

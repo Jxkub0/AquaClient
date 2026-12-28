@@ -16,6 +16,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.orbit.EventHandler;
@@ -351,13 +352,13 @@ final class HotbarKeys extends Tweak {
 
 /** Moves, resizes or hides a part of the game's own HUD. */
 abstract class HudTweak extends Tweak {
-    private final Setting<Boolean> hide = flag("hide", "Do not show it at all.", false);
-    private final Setting<Double> size = number("size", "How large it is.", 1, 0.4, 2);
-    private final Setting<Integer> right = count("move-right", "Moves it sideways.", 0, -300, 300);
-    private final Setting<Integer> down = count("move-down", "Moves it up or down.", 0, -200, 200);
+    final Setting<Boolean> hide = flag("hide", "Do not show it at all.", false);
+    final Setting<Double> size = number("size", "How large it is.", 1, 0.4, 2);
+    final Setting<Integer> right = far("move-right", "Moves it sideways.", 300);
+    final Setting<Integer> down = far("move-down", "Moves it up or down.", 200);
     /** The point that stays where it is when the size changes, 0..1 of the screen, and pixels from there. */
-    private final float ax, ay, dy;
-    private final int slot;
+    final float ax, ay, dy;
+    final int slot;
     /** By the part of the HUD they are for, null while off. */
     static final HudTweak[] ON = new HudTweak[13];
     static final int HOTBAR = 4, HEARTS = 5, FOOD = 6, ARMOR = 7, AIR = 8, MOUNT = 9, XP = 10, ITEM_NAME = 11, SUBTITLES = 12;
@@ -373,6 +374,15 @@ abstract class HudTweak extends Tweak {
     @Override public void onActivate() { ON[slot] = this; }
     @Override public void onDeactivate() { ON[slot] = null; }
 
+    /** The slider goes as far as anybody wants to move it by hand, the HUD editor over the whole screen. */
+    private Setting<Integer> far(String name, String what, int usual) {
+        return options().add(new IntSetting.Builder().name(name).description(what).defaultValue(0).range(-8000, 8000).sliderRange(-usual, usual).build());
+    }
+
+    /** Where the point that stays is now. Put far away in a large window, it must not be lost in a small one. */
+    float x(float w) { return Math.abs(right.get()) <= 300 ? w * ax + right.get() : Math.clamp(w * ax + right.get(), 0, w); }
+    float y(float h) { return Math.abs(down.get()) <= 200 ? h * ay + dy + down.get() : Math.clamp(h * ay + dy + down.get(), 0, h); }
+
     /** What of ours goes with a part of the HUD moves along with it. */
     static void along(int slot, GuiGraphicsExtractor g, Runnable ours) {
         HudTweak tweak = ON[slot];
@@ -385,7 +395,7 @@ abstract class HudTweak extends Tweak {
         if (hide.get()) return;
         float x = g.guiWidth() * ax, y = g.guiHeight() * ay + dy, k = size.get().floatValue();
         g.pose().pushMatrix();
-        g.pose().translate(x + right.get(), y + down.get());
+        g.pose().translate(x(g.guiWidth()), y(g.guiHeight()));
         g.pose().scale(k, k);
         g.pose().translate(-x, -y);
         vanilla.run();

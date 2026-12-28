@@ -292,7 +292,7 @@ final class Hotkeys extends HudVisual {
 
     @Override void draw(Glass p, float x, float y, float w, float h) {
         panel(p, x, y, w, h, 12);
-        HudOverlay.text(p, "Hotkeys", x + 12, y + 14, 14, Theme.text());
+        HudOverlay.text(p, MenuText.HUD_HOTKEYS.show(), x + 12, y + 14, 14, Theme.text());
         p.box(x + 1, y + HEAD - 1, w - 2, 1, 0, Theme.edge(), 0);
         List<Bind> binds = binds();
         if (binds.isEmpty()) HudOverlay.text(p, "No keybinds yet", x + 12, y + HEAD + ROW / 2 + 2, 13, Theme.dim());

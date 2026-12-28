@@ -112,6 +112,12 @@ final class HubScreen extends GlassScreen {
         return hub;
     }
 
+    /** Closing leads back there. */
+    HubScreen from(Screen back) {
+        this.back = back;
+        return this;
+    }
+
     static HubScreen aquaSec() {
         HubScreen hub = settings();
         hub.section = AQUASEC;
@@ -264,7 +270,7 @@ final class HubScreen extends GlassScreen {
         if (!free(x, y, w, h)) x = head.x + head.w - w;
         box(x, y, w, h, h / 2, Theme.blend(Theme.panel(), Theme.active(), hover("tab", "hub", x, y, w, h)), Theme.specular());
         icon("Addons", x + 15, y + h / 2, Theme.text());
-        line("Mod Hub", x + 36, y + h / 2, 15, Theme.text(), w - 42);
+        line(MenuText.HUB_NAME.show(), x + 36, y + h / 2, 15, Theme.text(), w - 42);
         click(x, y, w, h, () -> minecraft.gui.setScreen(new ModHubScreen(this)));
         float left = x - h - 8;
         if (!free(left, y, h, h)) return;
@@ -301,7 +307,7 @@ final class HubScreen extends GlassScreen {
         orb(left + (right - left) * 0.107f, top + (bottom - top) * 0.17f, glow, Theme.orbA());
         orb(left + (right - left) * 0.905f, top + (bottom - top) * 0.78f, glow, Theme.orbB());
         float px = Math.min(z.header.h * 0.69f, z.header.w * 0.17f);
-        header(z.header.x + z.header.w / 2, z.header.y + z.header.h * 0.48f, px, Config.user());
+        brand(z.header.x + z.header.w / 2, z.header.y + z.header.h * 0.48f, px, MenuText.GUI_TITLE.show(), MenuText.GUI_LINE.show());
         hubButton(right);
         for (Zone s : sheets) box(s.x, s.y, s.w, s.h, 18, Theme.panel(), Theme.edge());
         if (!z.sidebar && !Layouts.dense(z)) box(sheets.getFirst().x + 1, z.nav.y + z.nav.h + 16.5f, sheets.getFirst().w - 2, 1, 0, Theme.edge(), 0);
@@ -312,11 +318,10 @@ final class HubScreen extends GlassScreen {
         else modulesTab(open);
         glass.alpha = open;
         float foot = Math.max(bottom, z.tools.y + z.tools.h) + 22;
-        if (foot < 716 && designer == null) centered(Layouts.label(Layouts.current()) + "  •  Theme: " + theme() + "  •  Right-Click to Configure"
-            + "  •  Shift + Right-Click to Pin to HUD", 644, foot, 14, 0xCCFFFFFF);
+        if (foot < 716 && designer == null) fitted(MenuText.GUI_FOOTER.show(), 644, foot, 14, 0xCCFFFFFF, 1240);
     }
 
-    private static String theme() {
+    static String theme() {
         for (Theme.Preset p : Theme.Preset.values()) if (p.chosen()) return p.label;
         return pretty(Config.data.themeMode) + ", " + pretty(Config.data.accent);
     }
@@ -1048,11 +1053,14 @@ final class HubScreen extends GlassScreen {
     private void settingsPage() {
         float each = PAGE.w / SECTIONS.length;
         box(142, 262, PAGE.w, 28, 8, Theme.pill(), Theme.edge());
-        box(142 + eased("section", section) * each + 2, 264, each - 4, 24, 6, Theme.active(), Theme.specular());
+        int[] order = MenuText.order();
+        int spot = 0;
+        while (order[spot] != section) spot++;
+        box(142 + eased("section", spot) * each + 2, 264, each - 4, 24, 6, Theme.active(), Theme.specular());
         for (int i = 0; i < SECTIONS.length; i++) {
-            int index = i;
+            int index = order[i];
             float x = 142 + i * each;
-            fitted(SECTIONS[i], x + each / 2, 276, 14, i == section || hovered(x, 262, each, 28) ? Theme.text() : Theme.dim(), each - 10);
+            fitted(MenuText.page(index).show(), x + each / 2, 276, 14, index == section || hovered(x, 262, each, 28) ? Theme.text() : Theme.dim(), each - 10);
             click(x, 262, each, 28, () -> {
                 if (index != section) fade = 0;
                 section = index;
@@ -1201,7 +1209,7 @@ final class HubScreen extends GlassScreen {
         }
         Runnable swap = use.bind() == null ? null : () -> {
             Keybind old = Keybind.none().set(target);
-            assign(use.bind(), old, use.bind() == Panic.KEY ? Panic::rebound : null);
+            assign(use.bind(), old, Binds.then(use.bind()));
             assign(target, wanted, then);
             Toasts.push("bind", "Swapped with " + use.name(), Toasts.Kind.GOOD);
         };

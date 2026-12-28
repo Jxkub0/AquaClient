@@ -64,6 +64,7 @@ final class GeneralPanel {
         float y = 626;
         s.button(142, y, 240, 36, "Edit HUD", true, () -> s.show(new HudEditorScreen()));
         s.button(394, y, 240, 36, "Re-run Setup Wizard", false, () -> s.show(new SetupScreen()));
+        s.button(646, y, 248, 36, "Edit Menus & Texts", false, () -> s.show(new AquaMenuEditor(HubScreen.settings())));
         s.button(906, y, 240, 36, "Safe Mode: Reset UI", false, GeneralPanel::recover);
     }
 

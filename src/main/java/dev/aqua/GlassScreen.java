@@ -363,15 +363,23 @@ abstract class GlassScreen extends Screen {
     protected void header(float y, float px, String name) { header(644, y, px, name); }
 
     protected void header(float cx, float y, float px, String name) {
+        brand(cx, y, px, "Aqua Client", name + " • " + AddonStore.GAME);
+    }
+
+    /** The two lines at the top of a menu. */
+    protected void brand(float cx, float y, float px, String title, String under) {
         float size = px * 16 / Config.data.fontSize;
-        float x = cx - textWidth("Aqua Client", size) / 2;
+        float full = textWidth(title, size);
+        // Words of your own may be longer than ours.
+        if (full > 1180) size *= 1180 / full;
+        float x = cx - textWidth(title, size) / 2;
         if (Theme.liquid())
             for (int d = 1; d <= 3; d++)
                 for (int i = 0; i < 8; i++)
-                    text("Aqua Client", x + (float) Math.cos(i * Math.PI / 4) * d * 1.5f,
+                    text(title, x + (float) Math.cos(i * Math.PI / 4) * d * 1.5f,
                         y + (float) Math.sin(i * Math.PI / 4) * d * 1.5f, size, Theme.alpha(Theme.accent(), 0.05f));
-        for (float b = 0; b <= 1.5f; b += 0.75f) text("Aqua Client", x + b * px / 58, y, size, Theme.WHITE);
-        centered(name + " • " + AddonStore.GAME, cx, y + px * 0.75f, Math.max(13, Math.min(20, px * 0.35f)), 0xCCFFFFFF);
+        for (float b = 0; b <= 1.5f; b += 0.75f) text(title, x + b * px / 58, y, size, Theme.WHITE);
+        fitted(under, cx, y + px * 0.75f, Math.max(13, Math.min(20, px * 0.35f)), 0xCCFFFFFF, 1180);
     }
 
     private static final Map<String, byte[]> ICONS = new HashMap<>();
@@ -402,6 +410,7 @@ abstract class GlassScreen extends Screen {
         drawn("Gallery", "#########|#.......#|#.#...#.#|#....###.|#.#.#####|#########|#########");
         drawn("Addons", "....#....|..#####..|#########|####.####|####.####|.###.###.|...#.#...");
         drawn("Settings", "...###...|.#.###.#.|..#####..|###...###|###...###|..#####..|.#.###.#.|...###...");
+        drawn("Pencil", "......##.|.....#.##|....###.#|...#.###.|..#...#..|.#...#...|##.#....|###.....|##.......");
         drawn("Lock", "..#####..|.##...##.|.#.....#.|#########|####.####|####.####|#########");
         drawn("Search", ".####....|#....#...|#....#...|#....#...|.####....|.....##..|......##.");
         drawn("Pin", "..####...|...##....|...##....|.######..|...##....|...##....|...#.....");

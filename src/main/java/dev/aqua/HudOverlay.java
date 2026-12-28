@@ -61,6 +61,11 @@ final class HudOverlay {
             else visual().opacity.set((double) a);
         }
 
+        /** Puts its upper left corner there; l is where it is now, and w and h are the size of the window. */
+        default void moveTo(float x, float y, Layout l, float w, float h) {
+            config().place(w > l.w() ? Math.clamp(x / (w - l.w()), 0f, 1f) : 0, h > l.h() ? Math.clamp(y / (h - l.h()), 0f, 1f) : 0);
+        }
+
         default void resetStyle() {
             config().resetStyle();
             scale(1);
@@ -347,6 +352,7 @@ final class HudOverlay {
     // ---- layout ----
     /** preview: the editor needs something to grab even when no module is active. */
     static Layout layout(Glass p, Item widget, float screenW, float screenH, boolean preview) {
+        if (widget instanceof GameHud part) return part.layout();
         HudVisual visual = widget.visual();
         float k = widget.scale();
         Config.HudWidget at = widget.config();
@@ -396,7 +402,9 @@ final class HudOverlay {
     private static Piece piece(Glass p, String text, float px) { return new Piece(text, p.textWidth(text, px), 0, null); }
 
     private static List<Piece> watermark(Glass p) {
-        return List.of(piece(p, "Aqua Client", 14), piece(p, " • " + Config.user() + " • " + AddonStore.GAME, 14));
+        String brand = MenuText.HUD_BRAND.show(), line = MenuText.HUD_LINE.show();
+        if (brand.isBlank() && line.isBlank()) return List.of();
+        return List.of(piece(p, brand, 14), piece(p, brand.isBlank() || line.isBlank() ? line : " • " + line, 14));
     }
 
     private static List<Piece> modules(Glass p, int maxRows, boolean preview) {
