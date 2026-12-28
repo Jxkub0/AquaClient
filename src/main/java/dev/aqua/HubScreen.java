@@ -242,6 +242,7 @@ final class HubScreen extends GlassScreen {
             icon("Lock", x + 14, mid + 4 * f, Theme.faint());
             line(m.title, x + 40, y + 18 * f, 16, Theme.faint(), 142);
             line("Locked by " + blocker.title, x + 40, y + 38 * f, 13, Theme.faint(), 142);
+            badge(m, x, y, 0.5f);
             click(x, y, 190, h + 8 * f, () -> Conflicts.deny(m),
                 () -> select(m));
             return;
@@ -260,7 +261,17 @@ final class HubScreen extends GlassScreen {
             line(Visuals.caption(m), x + left, mid + 10 * f, 12, Theme.dim(), room);
         } else line(m.title, x + left, mid, 16, Theme.text(), room);
         toggle(m.name, x + 178 - 37 * f, mid - 10 * f, on);
+        badge(m, x, y, 1);
         click(x, y, 190, h, () -> { if (!Conflicts.deny(m)) m.toggle(); }, () -> select(m));
+    }
+
+    /** M or Y on the card's top edge: Meteor or Yart. */
+    private void badge(Module m, float x, float y, float strength) {
+        String letter = Visuals.badge(m);
+        if (letter == null) return;
+        int tint = Theme.accent(letter.equals("Y") ? Config.Accent.VIOLET : Config.Accent.CYAN);
+        box(x + 164, y - 6, 16, 13, 6.5f, Theme.alpha(Theme.popup(), 0.85f * strength), Theme.alpha(tint, 0.7f * strength));
+        centered(letter, x + 172, y + 0.5f, 9, Theme.alpha(Theme.text(), 0.9f * strength));
     }
 
     /** Left click switches Spoof as Vanilla, right click opens all of AquaSec. */

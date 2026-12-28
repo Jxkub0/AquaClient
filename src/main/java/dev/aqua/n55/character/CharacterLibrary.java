@@ -141,14 +141,16 @@ public final class CharacterLibrary {
 
         if (current != null && current.isDone()) {
             try {
-                ready = current.join();
+                CharacterModel model = current.join();
+                model.prepare();
+                ready = model;
                 onDone.accept(design instanceof GlbCharacter glb ? glb.note() : null);
             } catch (Exception e) {
                 Throwable cause = e.getCause() != null && e.getCause().getCause() != null ? e.getCause().getCause() : e;
                 LOGGER.warn("[Aqua] Couldn't build character {}", design.name(), cause);
                 failed.add(key);
                 current = null;
-                onDone.accept("couldn't load it: " + (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName()));
+                onDone.accept("didn't load • showing your own skin • " + (cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName()));
             }
 
             return ready;

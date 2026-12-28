@@ -31,6 +31,7 @@ public abstract class KnifeModel {
     private Finish finish = Finish.STEEL;
     private Finish paintedFinish;
     private boolean glow;
+    private RuntimeException problem;
 
     protected KnifeModel(String name, int texW, int texH) {
         this.textureId = Identifier.fromNamespaceAndPath("aquaclient", "dynamic/" + name);
@@ -47,6 +48,18 @@ public abstract class KnifeModel {
     public void setLook(Finish finish, boolean glow) {
         this.finish = finish;
         this.glow = glow;
+    }
+
+    /** Null if the knife's texture is there, else what went wrong with it. */
+    public final RuntimeException problem(int handleColor, int bladeColor) {
+        if (this.problem == null) {
+            try {
+                this.texture(handleColor, bladeColor);
+            } catch (RuntimeException e) {
+                this.problem = e;
+            }
+        }
+        return this.problem;
     }
 
     protected Identifier texture(int handleColor, int bladeColor) {

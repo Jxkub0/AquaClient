@@ -131,6 +131,7 @@ public class LowFire extends Nova {
         this.triedTexture = true;
         Optional<Resource> resource = mc.getResourceManager().getResource(FIRE_TEXTURE);
         if (resource.isEmpty()) {
+            Fallback.report("The colored fire didn't load", "showing the usual fire", null);
             return false;
         }
 
@@ -154,7 +155,7 @@ public class LowFire extends Nova {
             this.frames = Math.max(1, h / w);
             return true;
         } catch (IOException | RuntimeException e) {
-            Nova.LOGGER.warn("Low Fire couldn't make the colored fire texture", e);
+            Fallback.report("The colored fire didn't load", "showing the usual fire", e);
             return false;
         }
     }

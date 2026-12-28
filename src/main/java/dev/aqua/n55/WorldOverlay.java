@@ -9,16 +9,12 @@
  */
 package dev.aqua.n55;
 
-import com.mojang.blaze3d.platform.Window;
 import java.awt.Color;
-import java.util.ArrayList;
-import java.util.List;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -69,8 +65,15 @@ public final class WorldOverlay {
         return entity.getBoundingBox().move(at.x - entity.getX(), at.y - entity.getY(), at.z - entity.getZ());
     }
 
-    /** x and y are 0..1 of the screen. */
-    public record Label(String text, String detail, float x, float y, int color) {}
+    /** Something behind the name; color 0 is the theme's dim text. */
+    public record Part(String text, int color) {}
+
+    /**
+     * A name tag over the point x, y (0..1 of the screen). textColor 0 is the theme's text, dot 0 leaves the dot out,
+     * and so does a negative bar.
+     */
+    public record Label(String text, int textColor, int dot, List<Part> parts, float bar, int barColor, List<ItemStack> gear,
+                        float scale, float x, float y) {}
 
     public static final class Frame {
         public int screenW;
@@ -86,8 +89,16 @@ public final class WorldOverlay {
 
         /** A name tag over a point on the screen; the HUD draws it in our glass. */
         public void label(String text, String detail, float x, float y, int color) {
-            labels.add(new Label(text, detail, x / screenW, y / screenH, color));
+            label(text, 0, color, List.of(new Part(detail, 0)), -1, 0, List.of(), 1, x, y);
         }
+
+        void label(String text, int textColor, int dot, List<Part> parts, float bar, int barColor, List<ItemStack> gear, float scale,
+                   float x, float y) {
+            labels.add(new Label(text, textColor, dot, parts, bar, barColor, gear, scale, x / screenW, y / screenH));
+        }
+
+        /** How tall a tag with a scale of 1 is, in screen pixels. */
+        float tagHeight() { return 22 * Math.min(screenW / 1288f, screenH / 724f); }
 
         public boolean project(double x, double y, double z) {
             Vector4f c = WorldProjection.toClip(x, y, z, this.clip);

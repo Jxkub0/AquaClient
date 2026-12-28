@@ -29,7 +29,8 @@ public abstract class Nova extends Visual {
     static final Logger LOGGER = LogUtils.getLogger();
     static final Minecraft mc = Minecraft.getInstance();
     /** Names that Meteor or our own visuals already use. */
-    private static final Set<String> TAKEN = Set.of("hole-esp", "low-fire", "fireflies", "custom-fov", "color-grading", "motion-blur", "waypoints");
+    private static final Set<String> TAKEN = Set.of("hole-esp", "low-fire", "fireflies", "custom-fov", "color-grading", "motion-blur", "waypoints",
+        "storage-esp", "block-esp", "trajectories", "free-look");
     private static final Map<Class<?>, Nova> TABLE = new IdentityHashMap<>();
     private static List<Nova> all = List.of();
 
@@ -48,23 +49,47 @@ public abstract class Nova extends Visual {
     public static List<Nova> create() {
         all = List.of(new Character3D(), new ButterflyKnife(), new DxmyTotems(), new Glass(), new Emotes(),
             new JumpCircles(), new TargetEsp(), new Trails(), new HitParticles(), new BlockHighlight(), new HoleEsp(),
-            new SpawnerBeam(), new BlockNotifier(), new MobEsp(), new LootEsp(), new HeatEsp(), new Waypoints(), new NoExplosions(), new NoFarmLag(),
-            new HandAura(), new ViewModel(), new TotemView(), new SwingSpeed(), new CustomFov(), new LowFire(),
-            new Atmosphere(), new Fireflies(), new CustomSky(), new ClearWater(), new ColorGrading(), new MotionBlur());
+            new SpawnerBeam(), new BlockNotifier(), new PlayerEsp(), new MobEsp(), new LootEsp(), new HeatEsp(), new StorageEsp(), new BlockEsp(),
+            new NameTags(), new Trajectories(), new Waypoints(), new NoExplosions(), new NoFarmLag(),
+            new HandAura(), new FreeLook(), new ViewModel(), new TotemView(), new SwingSpeed(), new CustomFov(), new LowFire(),
+            new Atmosphere(), new Fireflies(), new CustomSky(), new Weather(), new Gamma(), new ClearWater(), new ColorGrading(), new MotionBlur());
         for (Nova module : all) TABLE.put(module.getClass(), module);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            for (Nova module : all) if (module.isEnabled()) module.tick();
+            for (Nova module : all) module.guard(module::tick);
         });
         ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
             get(SpawnerBeam.class).loaded(chunk);
             get(BlockNotifier.class).loaded(chunk);
+            get(StorageEsp.class).loaded(chunk);
+            get(BlockEsp.class).loaded(chunk);
         });
-        ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> get(SpawnerBeam.class).unloaded(chunk));
+        ClientChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
+            get(SpawnerBeam.class).unloaded(chunk);
+            get(StorageEsp.class).unloaded(chunk);
+            get(BlockEsp.class).unloaded(chunk);
+        });
         Stage.start();
+        Fallback.start();
         return all;
     }
 
     static List<Nova> all() { return all; }
+
+    /** Runs one of its hooks. A visual that breaks is switched off, so it cannot take the game down with it. */
+    void guard(Runnable hook) {
+        if (!isEnabled()) return;
+        try {
+            hook.run();
+        } catch (RuntimeException e) {
+            Fallback.report(title + " ran into a problem", "switched off", e);
+            disable();
+        }
+    }
+
+    /** Tells everything that is on that the panic key was pressed. */
+    public static void panic(boolean hidden) {
+        for (Nova module : all) if (module.isActive()) module.onPanic(hidden);
+    }
 
     public static List<WorldOverlay.Label> tags() { return Stage.labels(); }
 
@@ -84,6 +109,8 @@ public abstract class Nova extends Visual {
     void render(WorldOverlay.Frame frame) {}
     /** Runs while the HUD is put together; only for frame.label. */
     void labels(WorldOverlay.Frame frame) {}
+    /** For what does not end by itself once isEnabled is false. */
+    void onPanic(boolean hidden) {}
     void onEnable() {}
     void onDisable() {}
     void onSettingChanged(Option<?> option) {}

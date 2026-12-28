@@ -32,6 +32,7 @@ import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 
@@ -49,6 +50,8 @@ public final class GlassRender {
     private static RenderType wide;
     private static RenderType slim;
     private static boolean active;
+    private static int checked = -1;
+    private static boolean usable;
     private static boolean busy;
     private static boolean slimArms;
     private static Identifier skin;
@@ -70,7 +73,8 @@ public final class GlassRender {
             builder.withShaderDefine(define);
         }
 
-        RenderPipeline plain = RenderPipelines.register(builder.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+        // Optional: without them the game still starts, see usable().
+        RenderPipeline plain = RenderPipelines.registerOptional(builder.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false)).withCull(cull).build());
 
         // The same for the game's "improved transparency", which draws in three passes.
@@ -81,9 +85,39 @@ public final class GlassRender {
         for (String define : defines) {
             sorted.withShaderDefine(define);
         }
-        return new Material(plain, RenderPipelines.register(OitPipelineSet.builder("aqua_" + name, sorted)
-            .withAccumulateModifier(b -> b.withBindGroupLayout(BindGroupLayouts.SAMPLER2)).build()));
+        OitPipelineSet set = OitPipelineSet.builder("aqua_" + name, sorted)
+            .withAccumulateModifier(b -> b.withBindGroupLayout(BindGroupLayouts.SAMPLER2)).build();
+        for (RenderPipeline pass : passes(set)) RenderPipelines.registerOptional(pass);
+        return new Material(plain, set);
     }
+
+    private static List<RenderPipeline> passes(OitPipelineSet set) {
+        return List.of(set.depthBoundsPipeline(), set.transmittancePipeline(), set.accumulatePipeline());
+    }
+
+    /** False while the glass shader or its textures are broken; everything then keeps its usual look. */
+    static boolean usable() {
+        if (Fallback.reloading()) return false;
+        if (checked != Fallback.generation()) {
+            checked = Fallback.generation();
+            Throwable why = null;
+            try {
+                GlassTextures.body(false);
+                usable = true;
+                for (Material material : List.of(BODY, ITEM, GUI, ARMOR)) {
+                    usable &= compiles(material.plain);
+                    for (RenderPipeline pass : passes(material.sorted)) usable &= compiles(pass);
+                }
+            } catch (RuntimeException e) {
+                usable = false;
+                why = e;
+            }
+            if (!usable) Fallback.report("The Glass shader didn't load", "showing everything as usual", why);
+        }
+        return usable;
+    }
+
+    private static boolean compiles(RenderPipeline pipeline) { return RenderSystem.getCompiledPipelineNullable(pipeline) != null; }
 
     private record Material(RenderPipeline plain, OitPipelineSet sorted) {}
 

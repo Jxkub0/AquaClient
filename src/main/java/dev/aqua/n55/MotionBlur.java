@@ -14,7 +14,7 @@ import dev.aqua.Visuals;
 
 public class MotionBlur extends Nova {
     public static final int MAX_STRENGTH = 10;
-    private final PostEffect effect = new PostEffect("motion_blur", "MotionBlurConfig", 16, "InSampler", "PrevSampler");
+    private final PostEffect effect = new PostEffect("motion_blur", "Motion Blur", "MotionBlurConfig", 16, "InSampler", "PrevSampler");
     public final NumberSetting strength = this.add(new NumberSetting("Strength", "How long the trail is. Higher blurs more.", 5.0, 1.0, 10.0, 1.0));
     private boolean restart = true;
 

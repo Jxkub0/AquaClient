@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
@@ -51,15 +52,17 @@ public final class Visuals {
         Map.entry("fireflies", "fireflies-yart"), Map.entry("drift", "atmosphere"), Map.entry("color-grading", "color-grading-yart"),
         Map.entry("motion-blur", "motion-blur-yart"), Map.entry("block-selection", "block-highlight"), Map.entry("hole-esp", "hole-esp-yart"),
         Map.entry("hand-view", "view-model"), Map.entry("time-changer", "custom-sky"),
-        Map.entry("waypoints", "waypoints-yart"));
+        Map.entry("waypoints", "waypoints-yart"), Map.entry("storage-esp", "storage-esp-yart"), Map.entry("block-esp", "block-esp-yart"),
+        Map.entry("nametags", "name-tags"), Map.entry("trajectories", "trajectories-yart"), Map.entry("free-look", "free-look-yart"),
+        Map.entry("fullbright", "gamma"), Map.entry("weather-changer", "weather"));
     /** Together these do the job of Meteor's ESP. */
-    private static final List<String> ESP = List.of("mob-esp", "loot-esp", "heat-esp");
+    private static final List<String> ESP = List.of("player-esp", "mob-esp", "loot-esp", "heat-esp");
     private static final List<Visual> OWN = new ArrayList<>();
     private static boolean restored, adjusting;
     private static int ticks;
 
     static {
-        for (String name : List.of("block-selection", "esp", "storage-esp", "hole-esp", "nametags", "trajectories", "waypoints"))
+        for (String name : List.of("block-selection", "esp", "storage-esp", "block-esp", "hole-esp", "nametags", "trajectories", "waypoints"))
             METEOR.put(name, Group.WORLD);
         for (String name : List.of("hand-view", "free-look", "zoom")) METEOR.put(name, Group.FIRST_PERSON);
         for (String name : List.of("ambience", "fullbright", "time-changer", "weather-changer", "no-render"))
@@ -115,6 +118,12 @@ public final class Visuals {
         if (m instanceof Nova) return VisualSource.YART;
         if (m instanceof HudVisual || m instanceof DiscordPresence) return null;
         return m instanceof Visual || SAME.containsKey(m.name) || m.name.equals("esp") ? VisualSource.METEOR : null;
+    }
+
+    /** The letter on the module's card: what it runs on, or null if that is neither Meteor nor Yart. */
+    static String badge(Module m) {
+        if (sourceOf(m) != null) return sourceOf(m) == VisualSource.YART ? "Y" : "M";
+        return !(m instanceof Visual) && m.addon == MeteorClient.ADDON ? "M" : null;
     }
 
     static boolean available(Module m) {

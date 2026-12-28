@@ -68,8 +68,8 @@ public class HandAura extends Nova {
         )
     );
     public final NumberSetting slashSize = this.add(new NumberSetting("Slash Size", "How big and thick the slash is.", 100.0, 50.0, 200.0, 5.0).suffix("%"));
-    private final PostEffect spread = new PostEffect("hand_aura_spread", "HandAuraConfig", 64, "DepthSampler");
-    private final PostEffect effect = new PostEffect("hand_aura", "HandAuraConfig", 64, "InSampler", "DepthSampler", "SpreadSampler");
+    private final PostEffect spread = new PostEffect("hand_aura_spread", "Hand Aura", "HandAuraConfig", 64, "DepthSampler");
+    private final PostEffect effect = new PostEffect("hand_aura", "Hand Aura", "HandAuraConfig", 64, "InSampler", "DepthSampler", "SpreadSampler");
     private final List<HandAura.Slash> slashes = new ArrayList<>();
     private boolean wasSwinging;
     private float lastSwingTime;
@@ -245,7 +245,8 @@ public class HandAura extends Nova {
             .putVec4(sheen, aura.rim.get().floatValue() / 100, Math.max(1, aura.rimWidth.get().floatValue() * windowScale), 0)
             .putVec4((light >> 16 & 0xFF) / 255F, (light >> 8 & 0xFF) / 255F, (light & 0xFF) / 255F, 1);
         RenderTarget screen = mc.gameRenderer.mainRenderTarget();
-        aura.spread.draw(aura.spread.own(screen.getColorTexture()), aura.spread.ownView(), uniforms, depth);
+        // Without the glow this pass makes, the next one would color the whole screen.
+        if (!aura.spread.draw(aura.spread.own(screen.getColorTexture()), aura.spread.ownView(), uniforms, depth)) return;
         aura.effect.draw(screen.getColorTexture(), screen.getColorTextureView(), uniforms,
             aura.effect.copy(screen.getColorTexture()), depth, aura.spread.ownView());
     }

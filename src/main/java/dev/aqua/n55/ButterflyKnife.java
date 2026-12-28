@@ -203,11 +203,30 @@ public class ButterflyKnife extends Nova {
         if (!knife.isEnabled() || entity != mc.player || !context.firstPerson()) {
             return false;
         } else if (stack == mc.player.getMainHandItem() && knife.shows(stack)) {
+            RuntimeException problem = knife.model().problem(knife.gripColorFor(), knife.bladeColorFor());
+            if (problem != null) {
+                Fallback.report("The " + knife.style.get() + " knife didn't load", "showing the held item", problem);
+                return false;
+            }
             knife.draw(pose, collector, light, context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
             return true;
         } else {
             return false;
         }
+    }
+
+    private KnifeModel model() {
+        KnifeModel model = switch (this.style.get()) {
+            case "Bayonet" -> this.bayonet;
+            case "Katana" -> this.katana;
+            case "Karambit" -> this.karambit;
+            case "Stiletto" -> this.stiletto;
+            case "Bowie" -> this.bowie;
+            case "Dagger" -> this.dagger;
+            default -> this.folding;
+        };
+        model.setLook(Finish.byLabel(this.finish.get()), this.glow.get());
+        return model;
     }
 
     private void draw(PoseStack pose, SubmitNodeCollector collector, int light, boolean leftHand) {
@@ -223,16 +242,7 @@ public class ButterflyKnife extends Nova {
 
         KnifeTricks.Trick trick = this.playing;
 
-        KnifeModel model = switch (this.style.get()) {
-            case "Bayonet" -> this.bayonet;
-            case "Katana" -> this.katana;
-            case "Karambit" -> this.karambit;
-            case "Stiletto" -> this.stiletto;
-            case "Bowie" -> this.bowie;
-            case "Dagger" -> this.dagger;
-            default -> this.folding;
-        };
-        model.setLook(Finish.byLabel(this.finish.get()), this.glow.get());
+        KnifeModel model = this.model();
         int handle = this.gripColorFor();
         int blade = this.bladeColorFor();
         pose.pushPose();
@@ -289,7 +299,8 @@ public class ButterflyKnife extends Nova {
 
     public static void submitScabbard(AvatarRenderState state, PlayerModel model, PoseStack pose, SubmitNodeCollector collector, int light) {
         ButterflyKnife knife = Nova.get(ButterflyKnife.class);
-        if (knife.isEnabled() && knife.style.is("Katana") && knife.scabbard.get()) {
+        if (knife.isEnabled() && knife.style.is("Katana") && knife.scabbard.get()
+            && knife.katana.problem(knife.gripColorFor(), knife.bladeColorFor()) == null) {
             if (mc.player != null && state.id == mc.player.getId() && !state.isInvisible) {
                 boolean sheathed = !knife.shows(mc.player.getMainHandItem());
                 pose.pushPose();

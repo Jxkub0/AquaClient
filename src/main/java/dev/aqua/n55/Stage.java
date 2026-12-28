@@ -43,7 +43,7 @@ final class Stage {
         FRAME.partialTick = event.tickDelta;
         Canvas.begin();
         try {
-            for (Nova module : Nova.all()) if (module.isEnabled()) module.render(FRAME);
+            for (Nova module : Nova.all()) module.guard(() -> module.render(FRAME));
         } finally {
             Canvas.end();
         }
@@ -59,7 +59,7 @@ final class Stage {
         TAGS.screenW = mc.getWindow().getWidth();
         TAGS.screenH = mc.getWindow().getHeight();
         TAGS.partialTick = state.worldPartialTicks;
-        for (Nova module : Nova.all()) if (module.isEnabled()) module.labels(TAGS);
+        for (Nova module : Nova.all()) module.guard(() -> module.labels(TAGS));
         return TAGS.labels;
     }
 
@@ -69,12 +69,15 @@ final class Stage {
         if (mc.level == null || mc.player == null) return;
         ColorGrading.apply();
         MotionBlur.apply();
+        Gamma.tint();
     }
 
     @EventHandler
     private static void onBlock(BlockUpdateEvent event) {
         SpawnerBeam.onBlockChanged(event.pos, event.oldState, event.newState);
         BlockNotifier.onBlockChanged(event.pos, event.newState);
+        Nova.get(StorageEsp.class).blockChanged(event.pos, event.oldState, event.newState);
+        Nova.get(BlockEsp.class).blockChanged(event.pos, event.oldState, event.newState);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

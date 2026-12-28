@@ -31,24 +31,47 @@ import net.minecraft.resources.Identifier;
 
 /** One of 55N's full screen shaders, with the picture-sized textures it works on. */
 final class PostEffect {
-    private final String name, block;
+    private final String name, label, block;
     private final int size;
     private final String[] samplers;
     private RenderPipeline pipeline;
+    /** The resource reload after which this did not work, or -1. */
+    private int broken = -1;
     private MappableRingBuffer uniforms;
     /** A copy of the screen, the frame before, and a target of our own. Each exists once asked for. */
     private final GpuTexture[] textures = new GpuTexture[3];
     private final GpuTextureView[] views = new GpuTextureView[3];
 
-    PostEffect(String name, String block, int size, String... samplers) {
+    PostEffect(String name, String label, String block, int size, String... samplers) {
         this.name = name;
+        this.label = label;
         this.block = block;
         this.size = size;
         this.samplers = samplers;
     }
 
-    void draw(GpuTexture target, GpuTextureView view, Consumer<Std140Builder> values, GpuTextureView... inputs) {
-        if (pipeline == null) build(target);
+    /** False if the shader is broken and nothing was drawn. */
+    boolean draw(GpuTexture target, GpuTextureView view, Consumer<Std140Builder> values, GpuTextureView... inputs) {
+        if (Fallback.reloading() || broken == Fallback.generation()) return false;
+        try {
+            if (pipeline == null) build(target);
+            if (RenderSystem.getCompiledPipelineNullable(pipeline) != null) {
+                run(view, values, inputs);
+                return true;
+            }
+            fail(null);
+        } catch (RuntimeException e) {
+            fail(e);
+        }
+        return false;
+    }
+
+    private void fail(Throwable why) {
+        broken = Fallback.generation();
+        Fallback.report(label + " didn't load", "showing the plain picture", why);
+    }
+
+    private void run(GpuTextureView view, Consumer<Std140Builder> values, GpuTextureView... inputs) {
         GpuBuffer buffer = uniforms.currentBuffer();
         try (var mapped = buffer.map(false, true)) { values.accept(Std140Builder.intoBuffer(mapped.data())); }
         GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);

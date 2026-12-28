@@ -8,6 +8,7 @@
 package dev.aqua;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.aqua.n55.Nova;
 import java.util.Set;
 import meteordevelopment.meteorclient.gui.GuiKeyEvents;
 import meteordevelopment.meteorclient.gui.WidgetScreen;
@@ -85,6 +86,7 @@ public final class Panic {
         hidden = true;
         Toasts.clear();
         AquaSec.muteToasts(true);
+        Nova.panic(true);
         Screen open = mc.gui.screen();
         reopen = open;
         // Screens opened from our menu lead back to it.
@@ -97,6 +99,7 @@ public final class Panic {
     private static void restore(Minecraft mc) {
         hidden = false;
         AquaSec.muteToasts(false);
+        Nova.panic(false);
         Screen open = mc.gui.screen();
         if (reopen instanceof GlassScreen glass && !glass.closing() && (open == null || open instanceof TitleScreen))
             mc.gui.setScreen(reopen);

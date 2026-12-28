@@ -33,6 +33,12 @@ public final class CharacterModel {
         return this.pieces.get(part);
     }
 
+    /** Loads the textures now, so a broken one shows before the character is used. */
+    void prepare() {
+        for (CharacterModel.Piece piece : this.pieces.values())
+            for (CharacterModel.Group group : piece.groups) group.texture.id();
+    }
+
     public void release() {
         for (CharacterModel.Piece piece : this.pieces.values()) {
             for (CharacterModel.Group group : piece.groups) {

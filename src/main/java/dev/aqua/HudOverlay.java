@@ -24,6 +24,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 
 /** The in-game glass widgets. Coordinates are in the same units as the menus, over the whole window. */
 final class HudOverlay {
@@ -112,14 +113,38 @@ final class HudOverlay {
         graphics.pose().pushMatrix();
         graphics.pose().scale(scale, scale);
         for (WorldOverlay.Label tag : tags) {
-            float text = GLASS.textWidth(tag.text(), 12), w = text + GLASS.textWidth(tag.detail(), 11) + 34;
-            float x = tag.x() * width / scale - w / 2, y = tag.y() * height / scale - 22;
-            GLASS.box(x, y, w, 20, 10, Theme.popup(), Theme.specular());
-            GLASS.box(x + 9, y + 7.5f, 5, 5, 2.5f, tag.color(), 0);
-            GLASS.text(tag.text(), x + 19, y + 10, 12, Theme.text());
-            GLASS.text(tag.detail(), x + 25 + text, y + 10, 11, Theme.dim());
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(tag.x() * width / scale, tag.y() * height / scale);
+            graphics.pose().scale(tag.scale(), tag.scale());
+            drawTag(tag);
+            graphics.pose().popMatrix();
         }
         graphics.pose().popMatrix();
+    }
+
+    /** Its lower edge sits just above 0, 0. */
+    private static void drawTag(WorldOverlay.Label tag) {
+        boolean bar = tag.bar() >= 0;
+        float dot = tag.dot() == 0 ? 0 : 10, h = bar ? 25 : 20, w = GLASS.textWidth(tag.text(), 12) + dot + 18;
+        for (WorldOverlay.Part part : tag.parts()) w += GLASS.textWidth(part.text(), 11) + 6;
+        float x = -w / 2, y = -2 - h, at = x + 9 + dot;
+        GLASS.box(x, y, w, h, 10, Theme.popup(), Theme.specular());
+        if (dot > 0) GLASS.box(x + 9, y + 7.5f, 5, 5, 2.5f, tag.dot(), 0);
+        GLASS.text(tag.text(), at, y + 10, 12, tag.textColor() == 0 ? Theme.text() : tag.textColor());
+        at += GLASS.textWidth(tag.text(), 12) + 6;
+        for (WorldOverlay.Part part : tag.parts()) {
+            GLASS.text(part.text(), at, y + 10, 11, part.color() == 0 ? Theme.dim() : part.color());
+            at += GLASS.textWidth(part.text(), 11) + 6;
+        }
+        if (bar) {
+            GLASS.box(x + 9, y + 18.5f, w - 18, 3, 1.5f, Theme.pill(), 0);
+            GLASS.box(x + 9, y + 18.5f, (w - 18) * tag.bar(), 3, 1.5f, Theme.alpha(tag.barColor(), 0.8f), 0);
+        }
+        float left = -tag.gear().size() * 9f;
+        for (ItemStack stack : tag.gear()) {
+            HudVisual.item(GLASS, stack, left + 1, y - 19, 16, true);
+            left += 18;
+        }
     }
 
     // ---- layout ----

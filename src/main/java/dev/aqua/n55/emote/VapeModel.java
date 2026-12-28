@@ -13,6 +13,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.aqua.n55.Fallback;
 import dev.aqua.n55.Look;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -30,11 +31,18 @@ final class VapeModel {
     private static final Quaternionf AIM = new Quaternionf().rotationTo(new Vector3f(0.0F, 0.0F, -1.0F), new Vector3f(0.579F, -0.769F, -0.271F).normalize());
     private static final float LIPS_GAP = 0.2F;
     private static final Identifier WHITE = Identifier.fromNamespaceAndPath("aquaclient", "dynamic/vape_white");
-    private boolean registered;
+    private boolean registered, broken;
 
     void submit(PoseStack pose, SubmitNodeCollector collector, int light, float scale, int bodyColor, float glow) {
         if (!this.registered) {
-            this.register();
+            if (this.broken) return;
+            try {
+                this.register();
+            } catch (RuntimeException e) {
+                this.broken = true;
+                Fallback.report("The vape didn't load", "leaving it out", e);
+                return;
+            }
         }
 
         int body = 0xFF000000 | bodyColor;

@@ -33,7 +33,10 @@ public class DxmyTotems extends Nova {
         DxmyTotems totems = Nova.get(DxmyTotems.class);
         if (totems != null && totems.isEnabled() && stack.is(Items.TOTEM_OF_UNDYING)) {
             String id = STYLES.getOrDefault(totems.style.get(), "midnight");
-            return Identifier.fromNamespaceAndPath("aquaclient", "totem/" + id + (totems.smallPop.get() ? "_small" : ""));
+            Identifier model = Identifier.fromNamespaceAndPath("aquaclient", "totem/" + id + (totems.smallPop.get() ? "_small" : ""));
+            if (Fallback.whole(model)) return model;
+            Fallback.report("The " + totems.style.get() + " totem didn't load", "showing the usual one", null);
+            return original;
         } else {
             return original;
         }

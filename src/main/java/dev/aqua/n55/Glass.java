@@ -33,6 +33,9 @@ public class Glass extends Nova {
     }
 
     @Override
+    public boolean isEnabled() { return super.isEnabled() && GlassRender.usable(); }
+
+    @Override
     void onEnable() {
         super.onEnable();
         refreshInventory();

@@ -17,6 +17,7 @@ import meteordevelopment.meteorclient.renderer.MeshBuilder;
 import meteordevelopment.meteorclient.renderer.MeshRenderer;
 import meteordevelopment.meteorclient.renderer.MeteorRenderPipelines;
 import meteordevelopment.meteorclient.utils.Utils;
+import java.util.Arrays;
 import meteordevelopment.meteorclient.utils.render.RenderUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import net.minecraft.client.Minecraft;
@@ -65,6 +66,42 @@ final class Canvas {
             MESH.triangle(first, before, at);
             before = at;
         }
+    }
+
+    /** Points round a rectangle with round corners. */
+    private static final int ROUND = 6, OUTLINE = 4 * ROUND;
+
+    private static void outline(float x, float y, float w, float h, float radius, float[] xs, float[] ys) {
+        float r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+        for (int i = 0; i < OUTLINE; i++) {
+            int corner = i / ROUND;
+            double angle = Math.PI / 2 * (corner + 2 + (double) (i % ROUND) / (ROUND - 1));
+            boolean right = corner == 1 || corner == 2, low = corner >= 2;
+            xs[i] = (right ? x + w - r : x + r) + (float) Math.cos(angle) * r;
+            ys[i] = (low ? y + h - r : y + r) + (float) Math.sin(angle) * r;
+        }
+    }
+
+    static void roundedRect(float x, float y, float w, float h, float radius, int argb) {
+        float[] xs = new float[OUTLINE], ys = new float[OUTLINE];
+        outline(x, y, w, h, radius, xs, ys);
+        fillConvex(xs, ys, OUTLINE, argb);
+    }
+
+    /** A band this wide round the outside of the rectangle, from one color to the other. */
+    static void frame(float x, float y, float w, float h, float radius, float band, int inner, int outer) {
+        int n = OUTLINE + 1;
+        float[] ax = new float[n], ay = new float[n], bx = new float[n], by = new float[n];
+        outline(x, y, w, h, radius, ax, ay);
+        outline(x - band, y - band, w + 2 * band, h + 2 * band, radius + band, bx, by);
+        ax[n - 1] = ax[0];
+        ay[n - 1] = ay[0];
+        bx[n - 1] = bx[0];
+        by[n - 1] = by[0];
+        int[] a = new int[n], b = new int[n];
+        Arrays.fill(a, inner);
+        Arrays.fill(b, outer);
+        strip(ax, ay, a, bx, by, b, n);
     }
 
     /** The band between two edges of n points each, every point with its own color. */

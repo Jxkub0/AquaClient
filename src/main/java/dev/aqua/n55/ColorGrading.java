@@ -45,7 +45,7 @@ public class ColorGrading extends Nova {
     public final BooleanSetting reset = this.add(
         new BooleanSetting("Reset", "Puts the preset and every slider back to how they started.", false)
     );
-    private final PostEffect effect = new PostEffect("color_grading", "ColorGradingConfig", 32, "InSampler");
+    private final PostEffect effect = new PostEffect("color_grading", "Color Grading", "ColorGradingConfig", 32, "InSampler");
     private boolean applyingPreset;
 
     public ColorGrading() {
