@@ -7,6 +7,10 @@
  */
 package dev.aqua.mixin;
 
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.Shadow;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import dev.aqua.PanoramaShot;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.aqua.n55.FreeLook;
@@ -31,6 +35,15 @@ public abstract class CameraMixin {
         FreeLook look = FreeLook.active();
         return look != null ? look.cameraPitch() : original.call(entity, delta);
     }
+
+    @Shadow protected abstract void setRotation(float yaw, float pitch);
+
+    /** Last of all, over free look and everybody else who turns the camera. */
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    private void aqua$panorama(float delta, CallbackInfo ci) { if (PanoramaShot.active()) setRotation(PanoramaShot.yaw(), PanoramaShot.pitch()); }
+
+    @ModifyExpressionValue(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;calculateFov(F)F"))
+    private float aqua$square(float fov) { return PanoramaShot.active() ? PanoramaShot.fov() : fov; }
 
     @ModifyArg(method = "alignWithEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float aqua$distance(float distance) {

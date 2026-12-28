@@ -24,11 +24,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ContainerScreenMixin {
     @Shadow protected Slot hoveredSlot;
     @Shadow @Final protected int imageWidth;
+    @Shadow @Final protected int imageHeight;
     @Shadow @Final protected AbstractContainerMenu menu;
 
     @Inject(method = "extractSlot", at = @At("HEAD"), require = 0)
     private void aqua$behind(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) { SlotMods.behind(graphics, slot, hoveredSlot); }
 
+    @Inject(method = "extractSlot", at = @At("TAIL"), require = 0)
+    private void aqua$over(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) { SlotMods.over(graphics, slot); }
+
     @Inject(method = "extractSlots", at = @At("TAIL"), require = 0)
-    private void aqua$above(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) { SlotMods.above(graphics, menu, imageWidth); }
+    private void aqua$above(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) { SlotMods.above(graphics, menu, hoveredSlot, imageWidth, imageHeight); }
 }

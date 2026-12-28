@@ -26,11 +26,23 @@ public final class SlotMods {
     static WornSlots worn;
     static MatchingSlots matching;
     static ContainerSummary summary;
+    private static SlotTweak[] more = {};
     private static boolean any;
 
     private SlotMods() {}
 
-    static void changed() { any = rarity != null || worn != null || matching != null || summary != null; }
+    static void changed() { any = rarity != null || worn != null || matching != null || summary != null || more.length > 0; }
+
+    static void add(SlotTweak tweak) {
+        more = java.util.Arrays.copyOf(more, more.length + 1);
+        more[more.length - 1] = tweak;
+        changed();
+    }
+
+    static void remove(SlotTweak tweak) {
+        more = java.util.Arrays.stream(more).filter(m -> m != tweak).toArray(SlotTweak[]::new);
+        changed();
+    }
 
     static boolean hidden() { return Panic.hidden() || Shots.hiding(); }
 
@@ -42,11 +54,21 @@ public final class SlotMods {
         if (rarity != null) rarity.draw(stack, slot.x, slot.y);
         if (worn != null) worn.draw(stack, slot.x, slot.y);
         if (matching != null && hovered != null && hovered != slot && hovered.hasItem()) matching.draw(stack, hovered.getItem(), slot.x, slot.y);
+        for (SlotTweak tweak : more) tweak.behind(stack, slot.x, slot.y);
     }
 
-    public static void above(GuiGraphicsExtractor g, AbstractContainerMenu menu, int width) {
-        if (!any || summary == null || menu instanceof InventoryMenu || hidden()) return;
+    /** Over the item. */
+    public static void over(GuiGraphicsExtractor g, Slot slot) {
+        if (more.length == 0 || !slot.hasItem() || hidden()) return;
         GLASS.g = g;
+        for (SlotTweak tweak : more) tweak.over(slot.getItem(), slot.x, slot.y);
+    }
+
+    public static void above(GuiGraphicsExtractor g, AbstractContainerMenu menu, Slot hovered, int width, int height) {
+        if (!any || hidden()) return;
+        GLASS.g = g;
+        for (SlotTweak tweak : more) tweak.below(menu, hovered, width, height);
+        if (summary == null || menu instanceof InventoryMenu) return;
         summary.draw(menu, width);
     }
 

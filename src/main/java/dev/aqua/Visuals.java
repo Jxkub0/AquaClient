@@ -87,8 +87,15 @@ public final class Visuals {
         OWN.addAll(WorldMods.all());
         OWN.addAll(SlotMods.all());
         OWN.addAll(HandyMods.all());
+        // After all others, so that those keep the places they have on the HUD.
+        OWN.addAll(MoreHud.all());
+        OWN.addAll(MoreMods.all());
         OWN.addAll(Nova.create());
-        for (Visual v : OWN) Modules.get().add(v);
+        for (Visual v : OWN) {
+            // Meteor would drop its own module for ours, and whoever asks for that one crashes. Its Discord presence is meant to go.
+            if (!(v instanceof DiscordPresence) && Modules.get().get(v.name) != null) System.err.println("[Aqua] two modules are called " + v.name);
+            Modules.get().add(v);
+        }
     }
 
     // ---- the tab ----

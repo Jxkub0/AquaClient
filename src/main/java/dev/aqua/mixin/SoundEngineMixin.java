@@ -7,6 +7,7 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.MoreMods;
 import dev.aqua.n55.NoExplosions;
 import dev.aqua.n55.NoFarmLag;
 import net.minecraft.client.resources.sounds.SoundInstance;
@@ -22,6 +23,6 @@ public abstract class SoundEngineMixin {
     @Inject(method = "play", at = @At("HEAD"), cancellable = true)
     private void aqua$mute(SoundInstance sound, CallbackInfoReturnable<SoundEngine.PlayResult> cir) {
         Identifier id = sound.getIdentifier();
-        if (id != null && (NoFarmLag.mutes(id) || NoExplosions.mutes(id))) cir.setReturnValue(SoundEngine.PlayResult.NOT_STARTED);
+        if (id != null && (NoFarmLag.mutes(id) || NoExplosions.mutes(id) || MoreMods.mutes(id))) cir.setReturnValue(SoundEngine.PlayResult.NOT_STARTED);
     }
 }

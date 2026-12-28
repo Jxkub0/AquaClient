@@ -266,6 +266,11 @@ final class HubScreen extends GlassScreen {
         icon("Addons", x + 15, y + h / 2, Theme.text());
         line("Mod Hub", x + 36, y + h / 2, 15, Theme.text(), w - 42);
         click(x, y, w, h, () -> minecraft.gui.setScreen(new ModHubScreen(this)));
+        float left = x - h - 8;
+        if (!free(left, y, h, h)) return;
+        box(left, y, h, h, h / 2, Theme.blend(Theme.panel(), Theme.active(), hover("tab", "gallery", left, y, h, h)), Theme.specular());
+        icon("Gallery", left + h / 2 - 7, y + h / 2, Theme.text());
+        click(left, y, h, h, () -> minecraft.gui.setScreen(new GalleryScreen(this, false)));
     }
 
     private boolean free(float x, float y, float w, float h) {

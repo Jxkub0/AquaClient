@@ -18,9 +18,9 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.chat.Component;
 
-/** What we add to the game's own menus: the way into the Mod Hub, and soft lights in the background. */
+/** What we add to the game's own menus: the ways into the Mod Hub and the gallery, and soft lights in the background. */
 final class PauseHub {
-    private static final Component NAME = Component.literal("Mod Hub");
+    private static final Component NAME = Component.literal("Mod Hub"), GALLERY = Component.literal("Screenshots");
 
     private PauseHub() {}
 
@@ -36,15 +36,22 @@ final class PauseHub {
         int bottom = 0;
         for (AbstractWidget w : Screens.getWidgets(screen)) if (w instanceof Button && w.visible && w.getWidth() >= 90) bottom = Math.max(bottom, w.getY() + w.getHeight());
         Button.Builder hub = Button.builder(NAME, b -> Minecraft.getInstance().gui.setScreen(new ModHubScreen(screen)));
+        Button.Builder gallery = Button.builder(GALLERY, b -> Minecraft.getInstance().gui.setScreen(new GalleryScreen(screen, false)));
         // Below the game's own buttons, or in the corner where a small window leaves no room for it.
-        if (bottom + 26 <= height) hub.bounds(width / 2 - 102, bottom + 4, 204, 20);
-        else hub.bounds(width - 84, 4, 80, 20);
+        if (bottom + 26 <= height) {
+            hub.bounds(width / 2 - 102, bottom + 4, 100, 20);
+            gallery.bounds(width / 2 + 2, bottom + 4, 100, 20);
+        } else {
+            hub.bounds(width - 84, 4, 80, 20);
+            gallery.bounds(width - 84, 28, 80, 20);
+        }
         Screens.getWidgets(screen).add(hub.build());
+        Screens.getWidgets(screen).add(gallery.build());
     }
 
-    /** The panic key takes the button away from a menu that is open already. */
+    /** The panic key takes the buttons away from a menu that is open already. */
     static void show(Screen screen, boolean show) {
         if (!(screen instanceof PauseScreen)) return;
-        for (AbstractWidget w : Screens.getWidgets(screen)) if (w.getMessage() == NAME) w.visible = show;
+        for (AbstractWidget w : Screens.getWidgets(screen)) if (w.getMessage() == NAME || w.getMessage() == GALLERY) w.visible = show;
     }
 }

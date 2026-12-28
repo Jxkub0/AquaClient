@@ -32,18 +32,60 @@ public final class HandyMods {
     static DropGuard guard;
     static QuietToasts quiet;
     static HotbarGlow glow;
+    static SmoothChat chat;
 
     private HandyMods() {}
 
     static List<Visual> all() {
         return List.of(new DropGuard(), new QuietToasts(), new HotbarGlow(), new ChatMentions(), new ChatFilter(), new BackgroundMute(), new SnapLook(), new FlightView(), new SmoothCamera(),
-            new HotbarTweaks(), new HeartTweaks(), new FoodTweaks(), new ArmorTweaks(), new AirTweaks(), new MountTweaks(), new XpTweaks(), new ItemNameTweaks(), new SubtitleTweaks());
+            new HotbarTweaks(), new HeartTweaks(), new FoodTweaks(), new ArmorTweaks(), new AirTweaks(), new MountTweaks(), new XpTweaks(), new ItemNameTweaks(), new SubtitleTweaks(), new GalleryKey(), new SmoothChat());
     }
+
+    /** How far the chat still has to rise, in its own units. */
+    public static float chatSlide() { return chat == null || Panic.hidden() ? 0 : chat.left(); }
+
+    public static void chatGrew(int high) { if (chat != null) chat.grew(high); }
 
     /** Whether what is in the hand stays there for now. */
     public static boolean keeps(ItemStack held) { return guard != null && !Panic.hidden() && guard.keeps(held); }
 
     public static boolean mutes(Toast toast) { return quiet != null && !Panic.hidden() && quiet.mutes(toast); }
+}
+
+/** Not something that is on or off, but a module, so that it can have a key like all the others. */
+final class GalleryKey extends Tweak {
+    GalleryKey() { super(Visuals.Group.INTERFACE, "screenshot-gallery", "Opens your F2 screenshots and panoramas. Give it a key to get there from the game."); }
+
+    @Override public void onActivate() {
+        mc.schedule(() -> {
+            if (!isActive()) return;
+            disable();
+            if (!Panic.hidden()) GalleryScreen.show(false);
+        });
+    }
+}
+
+final class SmoothChat extends Tweak {
+    private final Setting<Double> time = number("time", "How many seconds a new line takes.", 0.2, 0.05, 0.6);
+    private long since;
+    private float from;
+
+    SmoothChat() { super(Visuals.Group.INTERFACE, "smooth-chat", "New chat messages slide in instead of jumping."); }
+
+    @Override public void onActivate() { HandyMods.chat = this; }
+    @Override public void onDeactivate() { HandyMods.chat = null; }
+
+    void grew(int high) {
+        from = Math.min(high * 1.5f, left() + high);
+        since = System.nanoTime();
+    }
+
+    float left() {
+        if (from == 0) return 0;
+        float rest = 1 - (System.nanoTime() - since) / (float) (time.get() * 1e9);
+        if (rest > 0) return from * rest * rest * rest;
+        return from = 0;
+    }
 }
 
 final class DropGuard extends Tweak {

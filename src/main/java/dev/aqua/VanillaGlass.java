@@ -139,6 +139,7 @@ public final class VanillaGlass {
         tooltips = on && d.glassTooltips && !(screen instanceof PreJoinScreen);
         bossBar = on && d.glassBossBar;
         tabList = on && d.glassTabList;
+        GlassChat.begin(on && d.glassChat);
         P.band = Math.max(1, Math.round(mc.getWindow().getGuiScale() / 2f)) / (float) mc.getWindow().getGuiScale();
         P.corner = -1;
         open = false;

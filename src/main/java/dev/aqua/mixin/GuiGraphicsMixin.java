@@ -7,6 +7,11 @@
  */
 package dev.aqua.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.aqua.MoreMods;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+import org.joml.Vector2i;
+import org.joml.Vector2ic;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -28,6 +33,14 @@ public abstract class GuiGraphicsMixin {
         at = @At("HEAD"), cancellable = true)
     private void aqua$sprite(RenderPipeline pipeline, Identifier sprite, int x, int y, int w, int h, int color, CallbackInfo ci) {
         if (VanillaGlass.sprite((GuiGraphicsExtractor) (Object) this, sprite, x, y, w, h, color)) ci.cancel();
+    }
+
+    @WrapOperation(method = "tooltip", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;positionTooltip(IIIIII)Lorg/joml/Vector2ic;"), require = 0)
+    private Vector2ic aqua$scrolled(ClientTooltipPositioner positioner, int width, int height, int x, int y, int wide, int high, Operation<Vector2ic> original) {
+        Vector2ic at = original.call(positioner, width, height, x, y, wide, high);
+        int top = MoreMods.tooltip(at.y(), high, height);
+        return top == at.y() ? at : new Vector2i(at.x(), top);
     }
 
     @WrapMethod(method = "blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V")

@@ -56,7 +56,10 @@ abstract class Pill extends HudVisual {
     private static int spots;
 
     static void spot(HudVisual visual) {
-        visual.home(COLUMNS[spots / 10 % COLUMNS.length], 0.12f + spots % 10 * 0.05f);
+        // Six columns of ten, and then shorter ones below them.
+        int more = spots - COLUMNS.length * 10;
+        if (more < 0) visual.home(COLUMNS[spots / 10], 0.12f + spots % 10 * 0.05f);
+        else visual.home(COLUMNS[(more / 5 + 2) % 4], 0.62f + more % 5 * 0.045f);
         spots++;
     }
 

@@ -286,12 +286,14 @@ public final class Config {
 
         // ---- glass over Minecraft's own interface ----
         public boolean glassUi = true, glassContainers = true, glassHotbar = true, glassTooltips = true, glassBossBar = true,
-            glassTabList = true, glassMenus = true, menuOrbs = true, pauseHubButton = true;
+            glassTabList = true, glassMenus = true, glassChat = true, menuOrbs = true, pauseHubButton = true;
         public GlassQuality glassQuality = GlassQuality.AUTO;
         /** Without blur and moving lights for as long as the game runs slower than this. */
         public boolean autoLite;
         public int autoLiteFps = 45;
         public boolean cleanScreenshots;
+        /** The folder of the panorama behind the title screen, or empty for the game's own. */
+        public String panorama = "";
         /** Your own looks from the Crosshair Designer, by name. */
         public Map<String, JsonObject> crosshairs = new LinkedHashMap<>();
         /** A line about a module, by its name. */
@@ -356,6 +358,7 @@ public final class Config {
             uiVolume = range(uiVolume, 0, 1, 0.5f);
             if (trustedServers == null) trustedServers = new LinkedHashSet<>();
             trustedServers.removeIf(Objects::isNull);
+            if (panorama == null || !panorama.matches("[\\w .-]{1,100}") || panorama.contains("..")) panorama = "";
             if (glassQuality == null) glassQuality = GlassQuality.AUTO;
             autoLiteFps = Math.clamp(autoLiteFps, 15, 120);
             if (crosshairs == null) crosshairs = new LinkedHashMap<>();
@@ -441,7 +444,7 @@ public final class Config {
     /** Who you are and what keeps you safe is nobody's business: profiles, backups of others and share codes never change it. */
     static final Set<String> PRIVATE = Set.of("name", "setupCompleted", "trustedServers", "safeStream", "panicOnJoin", "panicOnKick",
         "panicOnStaff", "panicServers", "staffNames", "recent", "lastProfile", "notes", "serverProfiles", "panicGuard", "glassQuality",
-        "autoLite", "autoLiteFps", "addonFeatures", "featuresWaiting");
+        "autoLite", "autoLiteFps", "panorama", "addonFeatures", "featuresWaiting");
 
     /** The live settings as JSON, for a profile. */
     static JsonObject snapshot() {
@@ -505,7 +508,7 @@ public final class Config {
         data.animatedOrbs = fresh.animatedOrbs;
         data.transitions = fresh.transitions;
         data.reduceMotion = fresh.reduceMotion;
-        data.glassUi = data.glassContainers = data.glassHotbar = data.glassTooltips = data.glassBossBar = data.glassTabList = data.glassMenus
+        data.glassUi = data.glassContainers = data.glassHotbar = data.glassTooltips = data.glassBossBar = data.glassTabList = data.glassMenus = data.glassChat
             = data.menuOrbs = true;
         data.starredOnly = data.activeOnly = data.searchEverywhere = data.hideSourceSwitch = false;
         data.hud.resetPositions();

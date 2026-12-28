@@ -62,7 +62,7 @@ final class Share {
     private static final Set<String> SHARED = Set.of("glassStyle", "themeMode", "accent", "accentA", "accentB", "themePreset", "glassOpacity",
         "buttonSize", "cornerRounding", "blurDepth", "fontSize", "animationSpeed", "animatedOrbs", "transitions", "reduceMotion",
         "layout", "custom", "uiScale", "spacing", "tabColumns", "hud", "favorites", "tabOverrides", "visualSource", "standalone", "hideSourceSwitch",
-        "pairLayouts", "themeLayouts", "glassUi", "glassContainers", "glassHotbar", "glassTooltips", "glassBossBar", "glassTabList",
+        "pairLayouts", "themeLayouts", "glassUi", "glassContainers", "glassHotbar", "glassTooltips", "glassBossBar", "glassTabList", "glassChat",
         "glassMenus", "menuOrbs", "pauseHubButton");
 
     static volatile List<Saved> files = List.of();

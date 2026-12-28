@@ -105,6 +105,7 @@ public final class Toasts {
             changed.add(m);
         }
         for (Module m : before) if (!now.contains(m) && !EXPECTED_OFF.remove(m)) changed.add(m);
+        changed.removeIf(m -> m instanceof GalleryKey);
         for (Module m : changed) recall(m);
         if (changed.size() > BURST) {
             push("modules", changed.size() + " modules toggled", Kind.INFO);

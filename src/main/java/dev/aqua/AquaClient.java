@@ -37,6 +37,8 @@ public class AquaClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             Panic.tick(mc);
             Shots.tick();
+            PanoramaShot.tick(mc);
+            Panoramas.tick(mc);
             Quality.tick(mc);
             Visuals.tick();
             Features.tick();

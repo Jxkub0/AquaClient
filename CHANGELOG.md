@@ -15,6 +15,12 @@ Every release is exactly one step of `+0.0.1` after the one before it, and 9 rol
 
 From 1.2.2 on the published numbers go on in steps of `+0.0.1`.
 
+## 1.2.4
+- Glass chat: Minecraft's chat on one frosted pane in our font, a soft light under the message below the mouse and a button that copies it. Its own switch in Settings > Glass UI.
+- Screenshot gallery: your F2 pictures with previews, full view, copy to clipboard, delete and open folder. From the Mod Hub, the pause menu, the header of the menu, Settings > Glass UI or a key of your choice.
+- Panorama maker: takes a 360° panorama in any world or on any server and puts it behind the title screen. Only the camera turns, the server is told nothing, and moving, getting hurt or Esc stops it.
+- Mod Hub: 41 new built-in mods, 235 in all. Each costs nothing while it is off.
+
 ## 1.2.3
 - Addon downloads: Entity List and others with one jar per Minecraft version failed, because the catalog's "latest" file was the one for 26.4.1. The jar for 26.3 is picked now, addons that have one are no longer hidden, and errors say what is wrong.
 - Mod Hub: 119 new built-in mods, 194 in all. Each costs nothing while it is off.

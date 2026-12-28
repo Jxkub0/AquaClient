@@ -7,6 +7,7 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.MoreMods;
 import dev.aqua.n55.NoExplosions;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
@@ -21,6 +22,6 @@ public abstract class ParticleEngineMixin {
     @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
     private void aqua$hide(ParticleOptions options, double x, double y, double z, double vx, double vy, double vz,
                            CallbackInfoReturnable<Particle> cir) {
-        if (NoExplosions.hides(options)) cir.setReturnValue(null);
+        if (NoExplosions.hides(options) || MoreMods.leavesOut()) cir.setReturnValue(null);
     }
 }

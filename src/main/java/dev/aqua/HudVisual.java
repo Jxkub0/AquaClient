@@ -25,7 +25,7 @@ abstract class HudVisual extends Visual {
 
     HudVisual(String name, String description) {
         super(Visuals.Group.HUD, name, description);
-        ((dev.aqua.mixin.ModuleTitle) this).aqua$setTitle(title.replace("Fps", "FPS").replace("Cps", "CPS").replace("Tps", "TPS").replace("Hud", "HUD").replace(" Display", ""));
+        ((dev.aqua.mixin.ModuleTitle) this).aqua$setTitle(title.replace("Fps", "FPS").replace("Cps", "CPS").replace("Tps", "TPS").replace("Dps", "DPS").replace("Hud", "HUD").replace(" Display", ""));
     }
 
     /** Where it is until somebody moves it, see Config.Hud.widgets. */
