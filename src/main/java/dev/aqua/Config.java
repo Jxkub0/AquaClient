@@ -12,6 +12,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,8 @@ public final class Config {
     public enum ButtonSize { COMPACT, NORMAL, LARGE }
 
     /** x and y are 0..1 of the free space left by the widget, so it stays on screen at any resolution. */
+    public enum VisualSource { METEOR, @SerializedName("55N") N55 }
+
     public static final class HudWidget {
         public boolean enabled = true;
         public float x, y;
@@ -69,8 +72,10 @@ public final class Config {
         public HudWidget direction = new HudWidget(0.5f, 0.09f);
         public HudWidget hotkeys = new HudWidget(0.009f, 0.24f);
 
+        public HudWidget music = new HudWidget(0.991f, 0.986f);
+
         private HudWidget[] all() {
-            return new HudWidget[] {watermark, modules, info, keystrokes, inventory, totems, direction, hotkeys};
+            return new HudWidget[] {watermark, modules, info, keystrokes, inventory, totems, direction, hotkeys, music};
         }
 
         void resetPositions() {
@@ -88,6 +93,7 @@ public final class Config {
             if (totems == null) totems = fresh.totems;
             if (direction == null) direction = fresh.direction;
             if (hotkeys == null) hotkeys = fresh.hotkeys;
+            if (music == null) music = fresh.music;
             HudWidget[] now = all(), defaults = fresh.all();
             for (int i = 0; i < now.length; i++) now[i].sanitize(defaults[i]);
         }
@@ -111,6 +117,9 @@ public final class Config {
         public Hud hud = new Hud();
         /** Our visuals by module name: on or off, key and options. */
         public JsonObject visuals = new JsonObject();
+        /** Which of the two sets of visuals is in use, and what waits in the other. */
+        public VisualSource visualSource = VisualSource.METEOR;
+        public Set<String> visualsPaused = new LinkedHashSet<>();
 
         /** Repairs missing or out-of-range values from a hand-edited file. */
         private void sanitize() {
@@ -123,6 +132,9 @@ public final class Config {
             tabOverrides.values().removeIf(tab -> tab == null || !Bridge.MOVABLE.contains(tab));
             if (hud == null) hud = new Hud();
             if (visuals == null) visuals = new JsonObject();
+            if (visualSource == null) visualSource = VisualSource.METEOR;
+            if (visualsPaused == null) visualsPaused = new LinkedHashSet<>();
+            visualsPaused.removeIf(Objects::isNull);
             hud.sanitize();
             if (glassStyle == null) glassStyle = GlassStyle.LIQUID;
             if (themeMode == null) themeMode = ThemeMode.CLEAR;
@@ -210,7 +222,11 @@ public final class Config {
         if (!settings.has("hideHudOnPanic")) next.hideHudOnPanic = data.hideHudOnPanic;
         // Nor those from before 1.1.3 in the visuals.
         Visuals.capture();
-        if (!settings.has("visuals")) next.visuals = data.visuals;
+        if (!settings.has("visuals")) {
+            next.visuals = data.visuals;
+            next.visualSource = data.visualSource;
+            next.visualsPaused = data.visualsPaused;
+        }
         data = next;
         Visuals.applySettings();
         Panic.sync();

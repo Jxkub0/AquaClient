@@ -196,11 +196,21 @@ final class HubScreen extends GlassScreen {
     }
 
     private void modules() {
-        box(142, 267, 395, 37, 8, Theme.pill(), getFocused() == search ? Theme.specular() : Theme.edge());
-        String q = search.getValue();
-        line(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text(), 371);
-        click(142, 267, 395, 37, () -> { editing = null; setFocused(search); });
         boolean visuals = tab.equals(Visuals.TAB);
+        float room = visuals ? 235 : 395;
+        box(142, 267, room, 37, 8, Theme.pill(), getFocused() == search ? Theme.specular() : Theme.edge());
+        String q = search.getValue();
+        line(q.isEmpty() ? "Search modules..." : q, 154, 286, 16, q.isEmpty() ? Theme.faint() : Theme.text(), room - 24);
+        click(142, 267, room, 37, () -> { editing = null; setFocused(search); });
+        if (visuals) {
+            segments(389, 272, 148, Config.data.visualSource.ordinal(), i -> {
+                select(null);
+                page = 0;
+                Visuals.use(Config.VisualSource.values()[i]);
+                if (!Visuals.groups().contains(group)) group = "All";
+            }, "Meteor", "55N");
+            label("Visual Source: " + Visuals.label(Config.data.visualSource), 142, 653, 13, Theme.dim(), 220);
+        }
         if (visuals) dropdown(552, 267, 190, group.equals("All") ? "Group: All" : group, Visuals.groups(), v -> { group = v; page = 0; });
         else dropdown(552, 267, 190, "Addon: " + addon, Bridge.addons(), v -> { addon = v; page = 0; });
 

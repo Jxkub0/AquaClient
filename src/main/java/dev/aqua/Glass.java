@@ -122,9 +122,10 @@ final class Glass {
     /** Left-aligned text, shrunk to fit max, cut with an ellipsis if still too long. */
     void line(String s, float x, float cy, float px, int color, float max) {
         float width = textWidth(s, px), size = width > max ? Math.max(px * 0.8f, px * max / width) : px;
-        if (textWidth(s, size) > max) {
+        // A shrunk text is as wide as max, give or take the rounding of its glyphs.
+        if (textWidth(s, size) > max + 1) {
             int end = s.length();
-            while (end > 0 && textWidth(s.substring(0, end) + "…", size) > max) end--;
+            while (end > 0 && textWidth(s.substring(0, end) + "…", size) > max + 1) end--;
             s = s.substring(0, end) + "…";
         }
         text(s, x, cy, size, color);

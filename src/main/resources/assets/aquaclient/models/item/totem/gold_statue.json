@@ -1,0 +1,6 @@
+{
+	"parent": "minecraft:item/generated",
+	"textures": {
+		"layer0": "aquaclient:item/totem/gold_statue"
+	}
+}

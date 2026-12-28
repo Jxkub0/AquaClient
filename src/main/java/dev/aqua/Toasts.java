@@ -22,14 +22,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * Glass notification pills in the bottom-right corner. Any thread may push; everything else runs on the
  * render thread. They take no input, so they never get in the way of a click.
  */
-final class Toasts {
+public final class Toasts {
     enum Kind { GOOD, INFO, BAD }
 
     private static final class Toast {
         final String key, text;
         final Kind kind;
         /** Entry progress 0..1, and how long it has been fully readable. */
-        float shown, heldMs;
+        float shown, heldMs, stayMs = HOLD_MS;
         /** Distance from its resting place at the bottom, eased as the stack moves. */
         float lift = Float.NaN;
         boolean leaving;
@@ -65,6 +65,16 @@ final class Toasts {
     /** A toast with the key of one still on screen takes its place instead of stacking. */
     static void push(String key, String text, Kind kind) {
         if (Config.data.notifications && !Panic.hidden()) INBOX.add(new Toast(key, text, kind));
+    }
+
+    public static void info(String key, String text) { push(key, text, Kind.INFO); }
+
+    /** For a visual whose whole purpose is to tell something: shown even with notifications off. */
+    public static void alert(String key, String text, float ms) {
+        if (Panic.hidden()) return;
+        Toast toast = new Toast(key, text, Kind.INFO);
+        toast.stayMs = ms;
+        INBOX.add(toast);
     }
 
     static void clear() {
@@ -124,7 +134,7 @@ final class Toasts {
             if (i >= MAX) t.leaving = true;
             t.shown = Math.clamp(t.shown + (t.leaving ? -step : step), 0f, 1f);
             if (t.shown >= 1) t.heldMs += ms;
-            if (t.heldMs >= HOLD_MS) t.leaving = true;
+            if (t.heldMs >= t.stayMs) t.leaving = true;
             t.lift = Float.isNaN(t.lift) ? slot : Glass.ease(t.lift, slot, ms);
             pill(t, right, bottom - t.lift, overMenu);
             // A leaving toast keeps its place until it is gone, so none slides over another.

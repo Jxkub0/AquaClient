@@ -12,15 +12,18 @@ import meteordevelopment.meteorclient.settings.ColorSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
 import meteordevelopment.meteorclient.settings.EnumSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
+import meteordevelopment.meteorclient.settings.KeybindSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
+import meteordevelopment.meteorclient.settings.StringSetting;
 import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Module;
+import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import net.minecraft.nbt.CompoundTag;
 
 /** One of our own visual effects. Its state is kept in our config (see Visuals), not in Meteor's. */
-abstract class Visual extends Module {
+public abstract class Visual extends Module {
     static final Category CATEGORY = new Category("Aqua Visuals");
     static final SettingColor CYAN = new SettingColor(95, 227, 245), VIOLET = new SettingColor(160, 140, 255),
         ICE = new SettingColor(232, 246, 255);
@@ -28,7 +31,9 @@ abstract class Visual extends Module {
     final Visuals.Group group;
     private final SettingGroup options = settings.getDefaultGroup();
 
-    Visual(Visuals.Group group, String name, String description) {
+    protected SettingGroup options() { return options; }
+
+    protected Visual(Visuals.Group group, String name, String description) {
         super(CATEGORY, name, description);
         this.group = group;
     }
@@ -38,7 +43,7 @@ abstract class Visual extends Module {
     public CompoundTag toTag() { return null; }
 
     /** The panic key hides every effect in the world and on the screen. */
-    static boolean hidden() { return Panic.hidden(); }
+    protected static boolean hidden() { return Panic.hidden(); }
 
     Setting<Boolean> flag(String name, String description, boolean value) {
         return options.add(new BoolSetting.Builder().name(name).description(description).defaultValue(value).build());
@@ -52,6 +57,14 @@ abstract class Visual extends Module {
     Setting<Double> number(String name, String description, double value, double min, double max) {
         return options.add(new DoubleSetting.Builder().name(name).description(description).defaultValue(value)
             .range(min, max).sliderRange(min, max).decimalPlaces(2).build());
+    }
+
+    Setting<String> text(String name, String description, String value) {
+        return options.add(new StringSetting.Builder().name(name).description(description).defaultValue(value).build());
+    }
+
+    Setting<Keybind> key(String name, String description) {
+        return options.add(new KeybindSetting.Builder().name(name).description(description).defaultValue(Keybind.none()).build());
     }
 
     Setting<SettingColor> color(String name, String description, SettingColor value) {

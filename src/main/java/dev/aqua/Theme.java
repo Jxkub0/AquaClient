@@ -8,7 +8,7 @@
 package dev.aqua;
 
 /** ARGB tokens, derived live from the config. */
-final class Theme {
+public final class Theme {
     static final int WHITE = 0xFFFFFFFF, CHECK = 0xFF5BE37D, WARN = 0xFFFF8A80;
 
     static boolean liquid() { return Config.data.glassStyle == Config.GlassStyle.LIQUID; }
@@ -41,7 +41,7 @@ final class Theme {
         return (a << 24) | (glass & 0xFFFFFF);
     }
 
-    static int accent(Config.Accent a) {
+    public static int accent(Config.Accent a) {
         return switch (a) {
             case CYAN -> 0xFF5FE3F5;
             case VIOLET -> 0xFFA08CFF;
@@ -52,7 +52,7 @@ final class Theme {
     /** Drop shadow that keeps white text readable over a bright world. */
     static int shadow() { return light() ? 0 : 0x70000000; }
 
-    static int accent() { return accent(Config.data.accent); }
+    public static int accent() { return accent(Config.data.accent); }
     static int orbA() { return Config.data.accent == Config.Accent.AQUA_MIX ? accent(Config.Accent.CYAN) : accent(); }
     static int orbB() { return Config.data.accent == Config.Accent.AQUA_MIX ? accent(Config.Accent.VIOLET) : accent(); }
 

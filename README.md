@@ -5,7 +5,11 @@ Live Meteor integration. Requires Meteor Client 26.3. Settings: config/aqua_clie
 Build: JDK 25, `./gradlew build` (or push to GitHub: Actions builds it). Jar: build/libs/.
 Install: Fabric Loader + Fabric API + Meteor Client 26.3 + this jar. Right Shift opens.
 
-Visuals: left click a card to switch it, right click for its settings. The dropdown filters by group: HUD Widgets, World & Combat, First Person, Atmosphere. Cards marked "Meteor" are Meteor's own modules, listed here as well. Our own visuals are stored under `visuals` in the config file.
+Visuals: left click a card to switch it, right click for its settings. The dropdown filters by group: HUD Widgets, Models, World & Combat, First Person, Atmosphere, Discord. Cards marked "Meteor" are Meteor's own modules, listed here as well. Our own visuals are stored under `visuals` in the config file.
+Visual Source: the Meteor / 55N switch in the Visuals tab (`visualSource` in the config file, METEOR by default) picks one of two sets. What is on is swapped for its counterpart; what has none waits in `visualsPaused` until you switch back. HUD widgets, Discord and the Meteor modules without a 55N version stay in both.
+Characters: put .glb models into aqua-client/characters in the game folder for 55N's Character 3D.
+Music & Lyrics: a HUD widget; with the chat open its buttons can be clicked. Windows: reads Spotify's window title and sends it media commands, so there is no cover or seeking there. Linux: needs `playerctl`. macOS: not available. Lyrics come from lrclib.net, which is told the song's title and artist (option `lyrics`).
+Discord Presence: tells the Discord app on this computer what you play, over its local pipe, and nothing else. Discord titles the status with the name of the application whose ID is set in `application-id`.
 HUD: Settings tab > Edit HUD. Drag widgets, right-click one to show or hide it. Stored under `hud` in the config file.
 Profiles: Settings tab > Config Profiles. Saved to config/aqua_client_profiles/<name>.json: module toggles, keybinds, visuals and their settings, favorites, tab overrides, UI and HUD settings (not other modules' own settings).
 Keybinds: Settings tab > Keybinds. Rebind, then press a key (Esc cancels, Backspace or Delete clears).
@@ -14,4 +18,5 @@ AquaSec: Settings tab > AquaSec, or the AquaSec card in the Player tab (left cli
 Panic key: Settings tab > AquaSec, not set by default. Hides the menu, toasts, HUD widgets and our visual effects until pressed again or the game restarts (`panicKey` and `hideHudOnPanic` in the config file). Other mods' screens and HUDs stay as they are.
 
 OpSec: by Aurick, https://github.com/aurickk/OpSec, GPL-3.0-only. `opsec/` holds our unofficial 26.3 port with its own licence; it is built as a separate mod and nested in the Aqua jar together with its source. See opsec/NOTICE.md.
+55N visuals: the package `dev.aqua.n55`, its shaders and its totem skins come from 55N Client and are used with its author's permission.
 Font: Inter (SIL OFL, see assets/aquaclient/font/ofl.txt).

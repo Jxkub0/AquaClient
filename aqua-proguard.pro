@@ -48,6 +48,7 @@
 -dontwarn org.spongepowered.**
 -dontwarn com.llamalad7.**
 -dontwarn com.google.gson.**
+-dontwarn com.sun.jna.**
 -dontwarn org.joml.**
 -dontwarn javax.annotation.**
 -dontwarn org.jetbrains.annotations.**

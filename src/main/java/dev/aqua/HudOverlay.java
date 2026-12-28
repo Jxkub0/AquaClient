@@ -28,7 +28,7 @@ final class HudOverlay {
     enum Widget {
         WATERMARK("Watermark"), MODULES("Active Modules"), INFO("Info Pill"),
         KEYSTROKES("Keystrokes", Keystrokes.class), INVENTORY("Inventory", InventoryView.class),
-        TOTEMS("Totem Counter", TotemCounter.class), DIRECTION("Direction", Direction.class), HOTKEYS("Hotkeys", Hotkeys.class);
+        TOTEMS("Totem Counter", TotemCounter.class), DIRECTION("Direction", Direction.class), HOTKEYS("Hotkeys", Hotkeys.class), MUSIC("Music & Lyrics", MusicHud.class);
 
         final String label;
 
@@ -61,6 +61,7 @@ final class HudOverlay {
                 case TOTEMS -> Config.data.hud.totems;
                 case DIRECTION -> Config.data.hud.direction;
                 case HOTKEYS -> Config.data.hud.hotkeys;
+                case MUSIC -> Config.data.hud.music;
             };
         }
     }

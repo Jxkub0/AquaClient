@@ -9,13 +9,17 @@ package dev.aqua;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.aqua.Config.VisualSource;
+import dev.aqua.n55.Nova;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
@@ -25,9 +29,9 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 
 /** The Visuals tab: our own effects, plus the Meteor modules that already do a job a visual could do. */
-final class Visuals {
-    enum Group {
-        HUD("HUD Widgets"), WORLD("World & Combat"), FIRST_PERSON("First Person"), ATMOSPHERE("Atmosphere");
+public final class Visuals {
+    public enum Group {
+        HUD("HUD Widgets"), MODELS("Models"), WORLD("World & Combat"), FIRST_PERSON("First Person"), ATMOSPHERE("Atmosphere"), SOCIAL("Discord");
 
         final String label;
 
@@ -40,6 +44,13 @@ final class Visuals {
 
     /** Meteor modules shown here as well; they also stay in their own tab. */
     private static final Map<String, Group> METEOR = new LinkedHashMap<>();
+    /** The visuals that both sets have: ours or Meteor's, then 55N's. */
+    private static final Map<String, String> SAME = Map.ofEntries(
+        Map.entry("jump-rings", "jump-circles"), Map.entry("target-halo", "target-esp"), Map.entry("light-trail", "trails"),
+        Map.entry("hit-sparks", "hit-particles"), Map.entry("custom-fov", "custom-fov-55n"), Map.entry("low-fire", "low-fire-55n"),
+        Map.entry("fireflies", "fireflies-55n"), Map.entry("drift", "atmosphere"), Map.entry("color-grading", "color-grading-55n"),
+        Map.entry("motion-blur", "motion-blur-55n"), Map.entry("block-selection", "block-highlight"), Map.entry("hole-esp", "hole-esp-55n"),
+        Map.entry("hand-view", "view-model"), Map.entry("time-changer", "custom-sky"));
     private static final List<Visual> OWN = new ArrayList<>();
     private static boolean restored;
     private static int ticks;
@@ -58,7 +69,8 @@ final class Visuals {
         OWN.addAll(List.of(new Keystrokes(), new InventoryView(), new TotemCounter(), new Direction(), new Hotkeys(),
             new JumpRings(), new TargetHalo(), new LightTrail(), new HitSparks(),
             new CustomFov(), new LowFire(),
-            new Fireflies(), new Drift(), new ColorGrading(), new MotionBlur()));
+            new Fireflies(), new Drift(), new ColorGrading(), new MotionBlur(), new MusicHud(), new DiscordPresence()));
+        OWN.addAll(Nova.create());
         for (Visual v : OWN) Modules.get().add(v);
     }
 
@@ -69,13 +81,14 @@ final class Visuals {
     static List<String> groups() {
         List<String> names = new ArrayList<>();
         names.add("All");
-        for (Group g : Group.values()) names.add(g.label);
+        for (Group g : Group.values())
+            if (Modules.get().getAll().stream().anyMatch(m -> groupOf(m) == g && available(m))) names.add(g.label);
         return names;
     }
 
     static String caption(Module m) {
         Group g = groupOf(m);
-        return g == null ? Bridge.source(m) : m instanceof Visual ? g.label : g.label + " • Meteor";
+        return g == null ? Bridge.source(m) : m instanceof Nova ? g.label + " • 55N" : m instanceof Visual ? g.label : g.label + " • Meteor";
     }
 
     /** Ours first within each group. */
@@ -84,11 +97,68 @@ final class Visuals {
         return Modules.get().getAll().stream()
             // A visual moved to another tab leaves this one; a module moved here from elsewhere has no group.
             .filter(m -> Bridge.tabOf(m).equals(TAB) || !(m instanceof Visual) && METEOR.containsKey(m.name))
+            .filter(Visuals::available)
             .filter(m -> group.equals("All") || groupOf(m) != null && groupOf(m).label.equals(group))
             .filter(m -> (m.title + "\n" + m.name + "\n" + m.description + "\n" + caption(m)).toLowerCase(Locale.ROOT).contains(q))
             .sorted(Comparator.comparingInt((Module m) -> groupOf(m) == null ? 99 : groupOf(m).ordinal())
                 .thenComparing(m -> !(m instanceof Visual)).thenComparing(m -> m.title))
             .toList();
+    }
+
+    // ---- Meteor or 55N ----
+
+    /** Null for what belongs to both: the HUD, Discord and those Meteor modules that 55N has no version of. */
+    static VisualSource sourceOf(Module m) {
+        if (m instanceof Nova) return VisualSource.N55;
+        if (m instanceof HudVisual || m instanceof DiscordPresence) return null;
+        return m instanceof Visual || SAME.containsKey(m.name) ? VisualSource.METEOR : null;
+    }
+
+    static boolean available(Module m) {
+        VisualSource source = sourceOf(m);
+        return source == null || source == Config.data.visualSource;
+    }
+
+    private static Module counterpart(Module m) {
+        for (Map.Entry<String, String> pair : SAME.entrySet()) {
+            if (pair.getKey().equals(m.name)) return Modules.get().get(pair.getValue());
+            if (pair.getValue().equals(m.name)) return Modules.get().get(pair.getKey());
+        }
+        return null;
+    }
+
+    /** What is on goes off and its counterpart on; what has none waits until you switch back. */
+    static void use(VisualSource source) {
+        if (source == Config.data.visualSource) return;
+        List<Module> off = new ArrayList<>(), on = new ArrayList<>();
+        Set<String> paused = new LinkedHashSet<>();
+        for (Module m : Modules.get().getAll()) {
+            if (sourceOf(m) == source && Config.data.visualsPaused.contains(m.name)) on.add(m);
+            if (!m.isActive() || sourceOf(m) != Config.data.visualSource) continue;
+            off.add(m);
+            Module same = counterpart(m);
+            if (same == null) paused.add(m.name);
+            else on.add(same);
+        }
+        Config.data.visualSource = source;
+        Config.data.visualsPaused = paused;
+        off.forEach(Module::disable);
+        on.forEach(Module::enable);
+        Toasts.rebase();
+        Toasts.push("visual-source", "Visuals: " + label(source), Toasts.Kind.INFO);
+        Config.save();
+    }
+
+    static String label(VisualSource source) { return source == VisualSource.N55 ? "55N" : "Meteor"; }
+
+    /** Binds, commands and Meteor's own menu can still switch on a visual of the other set. */
+    private static void settle() {
+        for (Module m : Modules.get().getActive().toArray(Module[]::new)) {
+            if (available(m)) continue;
+            Toasts.expectOff(m);
+            m.disable();
+            Toasts.push("visual-source", m.title + " needs Visual Source: " + label(sourceOf(m)), Toasts.Kind.BAD);
+        }
     }
 
     // ---- saving ----
@@ -98,7 +168,12 @@ final class Visuals {
         if (!restored) {
             restored = true;
             restore();
-        } else if (++ticks % WATCH == 0 && !snapshot().equals(Config.data.visuals)) Config.save();
+            return;
+        }
+        settle();
+        Modules.get().get(MusicHud.class).tick();
+        Modules.get().get(DiscordPresence.class).tick();
+        if (++ticks % WATCH == 0 && !snapshot().equals(Config.data.visuals)) Config.save();
     }
 
     /** Puts the live state into the config, just before that is written. */
