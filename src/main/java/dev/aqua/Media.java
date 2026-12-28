@@ -25,6 +25,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -33,7 +37,8 @@ import javax.imageio.ImageIO;
 
 /**
  * What is playing. 55N asked Windows through a hidden PowerShell script; this never starts a shell. On Windows it reads the title
- * of Spotify's window and sends that window the media commands, on Linux it runs playerctl. Everything happens on one thread.
+ * of Spotify's window and sends that window the media commands, on Linux it runs
+ * playerctl and on macOS osascript, both with fixed arguments. Everything happens on one thread.
  */
 final class Media {
     /** position: ms when seen at time at, below 0 if unknown. duration: 0 if unknown. */
@@ -53,13 +58,15 @@ final class Media {
     }
 
     enum Command {
-        TOGGLE("play-pause", 14), NEXT("next", 11), PREVIOUS("previous", 12);
+        TOGGLE("play-pause", "playpause", 14), NEXT("next", "next track", 11), PREVIOUS("previous", "previous track", 12);
 
-        final String word;
+        /** For playerctl, and for AppleScript. */
+        final String word, script;
         /** Windows' APPCOMMAND number. */
         final int code;
-        Command(String word, int code) {
+        Command(String word, String script, int code) {
             this.word = word;
+            this.script = script;
             this.code = code;
         }
     }
@@ -77,7 +84,12 @@ final class Media {
     static volatile Track track;
     static volatile BufferedImage art;
     /** Why there is nothing to show, or null. */
-    static volatile String problem = PLAYER == null ? "Not available on this system" : null;
+    static volatile String problem;
+    /** Every kind of trouble is only logged once. */
+    private static final Set<String> TOLD = ConcurrentHashMap.newKeySet();
+    /** Something that has to be installed or allowed first is not asked for every second. */
+    private static final long PATIENCE = TimeUnit.SECONDS.toNanos(20);
+    private static long missingAt;
     private static String artOf = "";
     private static ScheduledExecutorService worker;
 
@@ -85,14 +97,14 @@ final class Media {
 
     private static Player player() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-        return os.contains("win") && !os.contains("darwin") ? new Spotify() : os.contains("linux") ? new Playerctl() : null;
+        return os.startsWith("windows") ? new Spotify() : os.startsWith("mac") || os.contains("darwin") ? new Mac() : new Playerctl();
     }
 
-    static boolean seeks() { return PLAYER != null && PLAYER.seeks(); }
+    static boolean seeks() { return PLAYER.seeks(); }
 
     /** Looks about once a second for as long as wanted says so. */
     static synchronized void watch(BooleanSupplier wanted) {
-        if (PLAYER == null || worker != null) return;
+        if (worker != null) return;
         worker = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("aqua-music").factory());
         worker.scheduleWithFixedDelay(() -> {
             if (wanted.getAsBoolean()) look();
@@ -101,6 +113,8 @@ final class Media {
     }
 
     private static void look() {
+        if (missingAt != 0 && System.nanoTime() - missingAt < PATIENCE) return;
+        missingAt = 0;
         try {
             Track now = PLAYER.read(track);
             track = now;
@@ -114,9 +128,9 @@ final class Media {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException | LinkageError e) {
             track = null;
-            String message = e instanceof MissingPlayer ? e.getMessage() : "Could not read the player (see log)";
-            if (!message.equals(problem)) System.err.println("[Aqua] music: " + e);
-            problem = message;
+            problem = e instanceof MissingPlayer ? e.getMessage() : "Could not read the player (see log)";
+            if (e instanceof MissingPlayer) missingAt = System.nanoTime();
+            if (TOLD.add(problem)) System.err.println("[Aqua] music: " + e.getMessage());
         }
     }
 
@@ -143,7 +157,7 @@ final class Media {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (IOException | RuntimeException | LinkageError e) {
-                System.err.println("[Aqua] music command failed: " + e);
+                if (!(e instanceof MissingPlayer) && TOLD.add("command")) System.err.println("[Aqua] music command failed: " + e);
             }
         });
     }
@@ -215,47 +229,150 @@ final class Media {
         return new Track(song, artist, "", "Spotify", true, before == null ? -1 : 0, 0, "", System.currentTimeMillis());
     }
 
-    /** Any player that speaks MPRIS. The arguments are fixed, and no shell is involved. */
+    private static final String SPLIT = "\u001f";
+
+    private record Answer(int code, String text) {}
+
+    /** Starts a program directly, never through a shell. Null if it is not installed. */
+    private static Answer run(int seconds, boolean errors, List<String> command) throws IOException, InterruptedException {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        if (errors) builder.redirectErrorStream(true);
+        else builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException e) {
+            return null;
+        }
+        // Its output ends when it does, and this makes sure that it does.
+        CompletableFuture.delayedExecutor(seconds, TimeUnit.SECONDS).execute(process::destroyForcibly);
+        process.getOutputStream().close();
+        String text = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        return new Answer(process.waitFor(), text);
+    }
+
+    /** One line: status, place, length, app, artist, title, album, cover. unit: how many of the numbers make a millisecond. */
+    static Track parse(String line, int unit) {
+        String[] part = line.split("\\R", 2)[0].split(SPLIT, -1);
+        if (part.length < 8 || part[5].isBlank() || part[0].equals("Stopped")) return null;
+        return new Track(part[5], part[4], part[6], part[3], part[0].equals("Playing"), millis(part[1], unit, -1), millis(part[2], unit, 0),
+            part[7], System.currentTimeMillis());
+    }
+
+    private static long millis(String s, int unit, long missing) {
+        try {
+            return Long.parseLong(s) / unit;
+        } catch (NumberFormatException e) {
+            return missing;
+        }
+    }
+
+    /** Linux: any player that speaks MPRIS, through playerctl with fixed arguments. */
     private static final class Playerctl implements Player {
-        private static final String SPLIT = "\u001f", FORMAT = String.join(SPLIT, "{{status}}", "{{position}}", "{{mpris:length}}",
+        private static final String FORMAT = String.join(SPLIT, "{{status}}", "{{position}}", "{{mpris:length}}",
             "{{playerName}}", "{{artist}}", "{{title}}", "{{album}}", "{{mpris:artUrl}}");
 
-        private static String run(String... arguments) throws IOException, InterruptedException {
+        private static String ask(String... arguments) throws IOException, InterruptedException {
             List<String> command = new ArrayList<>(List.of("playerctl"));
             command.addAll(List.of(arguments));
-            Process process;
-            try {
-                process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            } catch (IOException e) {
-                throw new MissingPlayer("Install playerctl to use this");
+            Answer answer = run(3, false, command);
+            if (answer == null) throw new MissingPlayer("Install playerctl to see your music here");
+            return answer.text;
+        }
+
+        @Override public Track read(Track before) throws IOException, InterruptedException { return parse(ask("metadata", "--format", FORMAT), 1000); }
+        @Override public void send(Command command) throws IOException, InterruptedException { ask(command.word); }
+        @Override public boolean seeks() { return true; }
+        @Override public void seek(long ms) throws IOException, InterruptedException {
+            ask("position", String.format(Locale.ROOT, "%.2f", ms / 1000.0));
+        }
+    }
+
+    /**
+     * macOS: Spotify and Apple Music by AppleScript. Only an app that is already open is spoken to, as asking for another
+     * would open it, or a window that looks for it. macOS itself asks once whether the game may do this.
+     */
+    private static final class Mac implements Player {
+        /** Read in one go. Numbers are whole milliseconds: AppleScript writes others the way the user's country does. */
+        private static final String READ = """
+            if application "$APP" is not running then return ""
+            set aquaSplit to character id 31
+            tell application "$APP"
+                if player state is stopped then return ""
+                set aquaState to "Paused"
+                if player state is playing then set aquaState to "Playing"
+                set aquaPlace to -1
+                set aquaLength to 0
+                set aquaCover to ""
+                try
+                    set aquaPlace to (player position * 1000) as integer
+                end try
+                try
+                    set aquaLength to (duration of current track) $LENGTH
+                end try
+                $COVER
+                return aquaState & aquaSplit & aquaPlace & aquaSplit & aquaLength & aquaSplit & "$NAME" & aquaSplit & (artist of current track) & aquaSplit & (name of current track) & aquaSplit & (album of current track) & aquaSplit & aquaCover
+            end tell
+            """;
+        private static final String COVER = """
+            try
+                    set aquaCover to artwork url of current track
+                end try""";
+
+        private enum App {
+            SPOTIFY("Spotify", "Spotify", "as integer", COVER), MUSIC("Music", "Apple Music", "* 1000 as integer", "");
+
+            final String app, program, read;
+
+            App(String app, String name, String length, String cover) {
+                this.app = app;
+                program = "/" + app + ".app/Contents/MacOS/" + app;
+                read = READ.replace("$APP", app).replace("$NAME", name).replace("$LENGTH", length).replace("$COVER", cover);
             }
-            process.getOutputStream().close();
-            if (!process.waitFor(3, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                throw new IOException("playerctl does not answer");
-            }
-            return new String(process.getInputStream().readNBytes(1 << 16), StandardCharsets.UTF_8).strip();
+        }
+
+        private App current;
+
+        /** What the script says, or null if the app was closed meanwhile. */
+        private static String ask(String script) throws IOException, InterruptedException {
+            // Long enough to answer the question macOS puts the first time.
+            Answer answer = run(45, true, List.of("/usr/bin/osascript", "-e", script));
+            if (answer == null) throw new MissingPlayer("macOS has no osascript here");
+            if (answer.code == 0) return answer.text;
+            if (answer.text.contains("(-1743)")) throw new MissingPlayer("Allow it in Privacy & Security > Automation");
+            // Not running, connection lost, nothing there to tell about.
+            if (answer.text.contains("(-600)") || answer.text.contains("(-609)") || answer.text.contains("(-1728)")) return null;
+            throw new IOException("osascript: " + answer.text.strip());
         }
 
         @Override public Track read(Track before) throws IOException, InterruptedException {
-            String[] part = run("metadata", "--format", FORMAT).split("\n", 2)[0].split(SPLIT, -1);
-            if (part.length < 8 || part[5].isBlank() || part[0].equals("Stopped")) return null;
-            return new Track(part[5], part[4], part[6], part[3], part[0].equals("Playing"), micros(part[1], -1), micros(part[2], 0),
-                part[7], System.currentTimeMillis());
-        }
-
-        private static long micros(String s, long missing) {
-            try {
-                return Long.parseLong(s) / 1000;
-            } catch (NumberFormatException e) {
-                return missing;
+            Set<App> open = EnumSet.noneOf(App.class);
+            ProcessHandle.allProcesses().forEach(p -> {
+                String path = p.info().command().orElse("");
+                for (App app : App.values()) if (path.endsWith(app.program)) open.add(app);
+            });
+            Track found = null;
+            App from = null;
+            for (App app : open) {
+                String line = ask(app.read);
+                Track track = line == null ? null : parse(line, 1);
+                // The one that plays; if none does, the one shown before.
+                if (track == null || found != null && !(track.playing && !found.playing) && !(app == current && track.playing == found.playing)) continue;
+                found = track;
+                from = app;
             }
+            current = from;
+            return found;
         }
 
-        @Override public void send(Command command) throws IOException, InterruptedException { run(command.word); }
+        private void tell(String what) throws IOException, InterruptedException {
+            if (current != null) ask("if application \"" + current.app + "\" is running then tell application \"" + current.app + "\" to " + what);
+        }
+
+        @Override public void send(Command command) throws IOException, InterruptedException { tell(command.script); }
         @Override public boolean seeks() { return true; }
         @Override public void seek(long ms) throws IOException, InterruptedException {
-            run("position", String.format(Locale.ROOT, "%.2f", ms / 1000.0));
+            tell("set player position to " + String.format(Locale.ROOT, "%.2f", ms / 1000.0));
         }
     }
 }

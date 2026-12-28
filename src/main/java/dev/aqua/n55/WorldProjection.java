@@ -10,6 +10,7 @@
 package dev.aqua.n55;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -30,6 +31,14 @@ public final class WorldProjection {
         projectionScaleY = projection.m11();
         cameraPos = camera.position();
         FORWARD.set(camera.forwardVector());
+        ready = true;
+    }
+
+    /** For the HUD, which is put together before the world of the same frame is drawn. */
+    static void capture(CameraRenderState camera) {
+        VIEW_PROJECTION.set(camera.projectionMatrix).mul(camera.viewRotationMatrix);
+        projectionScaleY = camera.projectionMatrix.m11();
+        cameraPos = camera.pos;
         ready = true;
     }
 

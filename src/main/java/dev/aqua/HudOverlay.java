@@ -7,6 +7,8 @@
  */
 package dev.aqua;
 
+import dev.aqua.n55.Nova;
+import dev.aqua.n55.WorldOverlay;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -87,6 +89,7 @@ final class HudOverlay {
         // Chat leaves the game visible; every other screen hides the HUD. The editor draws its own copy.
         if (screen != null && !(screen instanceof ChatScreen)) return;
         if (mc.player == null || mc.gui.hud.isHidden() || mc.debugEntries.isOverlayVisible()) return;
+        drawTags(graphics);
         Toasts.draw(graphics, false);
         if (Panic.hudHidden()) return;
 
@@ -97,6 +100,25 @@ final class HudOverlay {
         graphics.pose().scale(scale, scale);
         for (Widget w : Widget.values())
             if (w.on()) draw(GLASS, layout(GLASS, w, width / scale, height / scale, false));
+        graphics.pose().popMatrix();
+    }
+
+    /** Names of things in the world, over the point they belong to. */
+    private static void drawTags(GuiGraphicsExtractor graphics) {
+        List<WorldOverlay.Label> tags = Nova.tags();
+        if (tags.isEmpty()) return;
+        float width = graphics.guiWidth(), height = graphics.guiHeight(), scale = Math.min(width / 1288f, height / 724f);
+        GLASS.g = graphics;
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(scale, scale);
+        for (WorldOverlay.Label tag : tags) {
+            float text = GLASS.textWidth(tag.text(), 12), w = text + GLASS.textWidth(tag.detail(), 11) + 34;
+            float x = tag.x() * width / scale - w / 2, y = tag.y() * height / scale - 22;
+            GLASS.box(x, y, w, 20, 10, Theme.popup(), Theme.specular());
+            GLASS.box(x + 9, y + 7.5f, 5, 5, 2.5f, tag.color(), 0);
+            GLASS.text(tag.text(), x + 19, y + 10, 12, Theme.text());
+            GLASS.text(tag.detail(), x + 25 + text, y + 10, 11, Theme.dim());
+        }
         graphics.pose().popMatrix();
     }
 

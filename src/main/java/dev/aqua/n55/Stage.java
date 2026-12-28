@@ -20,12 +20,14 @@ import meteordevelopment.meteorclient.events.world.BlockUpdateEvent;
 import meteordevelopment.meteorclient.utils.render.RenderUtils;
 import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.orbit.EventPriority;
+import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import org.joml.Matrix4f;
 
 /** Runs the ported visuals at the points of a frame where 55N drew them. */
 final class Stage {
-    private static final WorldOverlay.Frame FRAME = new WorldOverlay.Frame();
+    private static final WorldOverlay.Frame FRAME = new WorldOverlay.Frame(), TAGS = new WorldOverlay.Frame();
 
     private Stage() {}
 
@@ -45,6 +47,20 @@ final class Stage {
         } finally {
             Canvas.end();
         }
+    }
+
+    /** The name tags of this frame. */
+    static List<WorldOverlay.Label> labels() {
+        Minecraft mc = Minecraft.getInstance();
+        TAGS.labels.clear();
+        if (mc.level == null || mc.player == null) return TAGS.labels;
+        LevelRenderState state = mc.gameRenderer.gameRenderState().levelRenderState;
+        WorldProjection.capture(state.cameraRenderState);
+        TAGS.screenW = mc.getWindow().getWidth();
+        TAGS.screenH = mc.getWindow().getHeight();
+        TAGS.partialTick = state.worldPartialTicks;
+        for (Nova module : Nova.all()) if (module.isEnabled()) module.labels(TAGS);
+        return TAGS.labels;
     }
 
     @EventHandler

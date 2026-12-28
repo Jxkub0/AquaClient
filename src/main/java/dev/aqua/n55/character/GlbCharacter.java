@@ -633,7 +633,7 @@ public final class GlbCharacter implements CharacterDesign {
 
                 return missing.isEmpty() ? null : "no bones found for its " + String.join(", ", missing) + ", so those stay still";
             } else {
-                return "it has no skeleton 55N recognises, so it moves as one piece";
+                return "it has no skeleton Aqua recognises, so it moves as one piece";
             }
         }
     }

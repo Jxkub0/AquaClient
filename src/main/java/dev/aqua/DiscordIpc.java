@@ -21,6 +21,12 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -109,8 +115,13 @@ final class DiscordIpc {
     }
 
     private record Pipe(RandomAccessFile file, SocketChannel socket) implements Closeable {
+        private static final String[] INSIDE = {"", "app/com.discordapp.Discord", "app/com.discordapp.DiscordCanary", "app/dev.vencord.Vesktop",
+            ".flatpak/com.discordapp.Discord/xdg-run", ".flatpak/com.discordapp.DiscordCanary/xdg-run",
+            ".flatpak/dev.vencord.Vesktop/xdg-run", "snap.discord", "snap.discord-canary"};
+
         static Pipe connect() {
             boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+            List<Path> folders = windows ? List.of() : folders();
             for (int i = 0; i < 10; i++) {
                 if (windows) {
                     try {
@@ -119,10 +130,10 @@ final class DiscordIpc {
                         continue;
                     }
                 }
-                for (String place : new String[] {"", "app/com.discordapp.Discord/", "app/com.discordapp.DiscordCanary/", "app/dev.vencord.Vesktop/",
-                    ".flatpak/com.discordapp.Discord/xdg-run/", ".flatpak/dev.vencord.Vesktop/xdg-run/", "snap.discord/"})
+                for (Path folder : folders)
                     try {
-                        return new Pipe(null, SocketChannel.open(UnixDomainSocketAddress.of(base() + place + "discord-ipc-" + i)));
+                        Path socket = folder.resolve("discord-ipc-" + i);
+                        if (Files.exists(socket)) return new Pipe(null, SocketChannel.open(UnixDomainSocketAddress.of(socket)));
                     } catch (IOException | RuntimeException e) {
                         // Not there; try the next one.
                     }
@@ -130,12 +141,30 @@ final class DiscordIpc {
             return null;
         }
 
-        private static String base() {
-            for (String name : new String[] {"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"}) {
-                String value = System.getenv(name);
-                if (value != null && !value.isEmpty()) return value.endsWith("/") ? value : value + "/";
+        /** Linux and macOS: every folder Discord may have put its socket in, with those of its Flatpak and Snap packages. */
+        private static List<Path> folders() {
+            Set<String> bases = new LinkedHashSet<>();
+            for (String name : new String[] {"XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"}) bases.add(System.getenv(name));
+            // A launcher in a sandbox may have been given other folders than Discord.
+            try {
+                bases.add("/run/user/" + Files.getAttribute(Path.of(System.getProperty("user.home")), "unix:uid"));
+            } catch (IOException | RuntimeException e) {
+                // Then without that one.
             }
-            return "/tmp/";
+            bases.add(System.getProperty("java.io.tmpdir"));
+            bases.add("/tmp");
+            List<Path> found = new ArrayList<>();
+            for (String base : bases) {
+                if (base == null || base.isBlank()) continue;
+                for (String inside : INSIDE)
+                    try {
+                        Path folder = Path.of(base, inside);
+                        if (Files.isDirectory(folder)) found.add(folder);
+                    } catch (RuntimeException e) {
+                        // Not a path, or not ours to look at.
+                    }
+            }
+            return found;
         }
 
         void send(int kind, JsonObject json) throws IOException {

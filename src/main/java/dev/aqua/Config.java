@@ -28,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
@@ -39,9 +40,10 @@ public final class Config {
     public enum Accent { CYAN, VIOLET, AQUA_MIX, ICE_WHITE }
     public enum ButtonSize { COMPACT, NORMAL, LARGE }
 
-    /** x and y are 0..1 of the free space left by the widget, so it stays on screen at any resolution. */
-    public enum VisualSource { METEOR, @SerializedName("55N") N55 }
+    /** Yart was called 55N until 1.1.5. */
+    public enum VisualSource { METEOR, @SerializedName(value = "Yart", alternate = {"YART", "yart", "55N", "55n", "N55"}) YART }
 
+    /** x and y are 0..1 of the free space left by the widget, so it stays on screen at any resolution. */
     public static final class HudWidget {
         public boolean enabled = true;
         public float x, y;
@@ -151,6 +153,8 @@ public final class Config {
         }
     }
 
+    private static final Pattern OLD_NAMES =
+        Pattern.compile("\"(hole-esp|low-fire|fireflies|custom-fov|color-grading|motion-blur)-55n\"");
     public static Data data = new Data();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("aqua_client_config.json");
 
@@ -163,7 +167,7 @@ public final class Config {
         if (!Files.exists(FILE)) return;
         boolean intact = false;
         try {
-            JsonObject json = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
+            JsonObject json = JsonParser.parseString(renamed(Files.readString(FILE))).getAsJsonObject();
             intact = dropUnreadable(json);
             data = parse(json);
         } catch (IOException | RuntimeException e) {
@@ -177,6 +181,9 @@ public final class Config {
             System.err.println("[Aqua] config backup failed: " + e);
         }
     }
+
+    /** Files from before 1.1.5 know some visuals by their old names. */
+    static String renamed(String json) { return OLD_NAMES.matcher(json).replaceAll("\"$1-yart\""); }
 
     /** Missing fields keep their defaults, so files from older versions load as they are. */
     private static Data parse(JsonObject json) {
@@ -229,6 +236,7 @@ public final class Config {
         }
         data = next;
         Visuals.applySettings();
+        Visuals.adjust();
         Panic.sync();
         save();
     }
@@ -256,10 +264,10 @@ public final class Config {
     }
 
     /** Runs file work off the render thread, in order. */
-    static void io(Runnable work) { WRITER.execute(work); }
+    public static void io(Runnable work) { WRITER.execute(work); }
 
     /** Writes next to the target first, so a crash cannot leave a half-written file. */
-    static void replace(Path file, String text) throws IOException {
+    public static void replace(Path file, String text) throws IOException {
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(tmp, text);
         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);

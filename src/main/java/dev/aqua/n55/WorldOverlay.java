@@ -15,10 +15,13 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 public final class WorldOverlay {
@@ -66,6 +69,9 @@ public final class WorldOverlay {
         return entity.getBoundingBox().move(at.x - entity.getX(), at.y - entity.getY(), at.z - entity.getZ());
     }
 
+    /** x and y are 0..1 of the screen. */
+    public record Label(String text, String detail, float x, float y, int color) {}
+
     public static final class Frame {
         public int screenW;
         public int screenH;
@@ -76,6 +82,12 @@ public final class WorldOverlay {
         private final float[] ys = new float[4];
         public float sx;
         public float sy;
+        final List<Label> labels = new ArrayList<>();
+
+        /** A name tag over a point on the screen; the HUD draws it in our glass. */
+        public void label(String text, String detail, float x, float y, int color) {
+            labels.add(new Label(text, detail, x / screenW, y / screenH, color));
+        }
 
         public boolean project(double x, double y, double z) {
             Vector4f c = WorldProjection.toClip(x, y, z, this.clip);
@@ -94,6 +106,13 @@ public final class WorldOverlay {
 
         public void line(double x0, double y0, double z0, double x1, double y1, double z1, float width, int color) {
             this.boxes.line(x0, y0, z0, x1, y1, z1, width, color, this.screenW, this.screenH);
+        }
+
+        /** A line from the middle of the screen. */
+        void tracer(Vec3 to, float width, int color) {
+            Vec3 from = WorldProjection.cameraPos();
+            Vector3f ahead = WorldProjection.forward();
+            this.line(from.x + ahead.x(), from.y + ahead.y(), from.z + ahead.z(), to.x, to.y, to.z, width, color);
         }
 
         public void edges(AABB b, float width, int color) {

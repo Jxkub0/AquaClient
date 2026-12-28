@@ -208,7 +208,7 @@ final class HubScreen extends GlassScreen {
                 page = 0;
                 Visuals.use(Config.VisualSource.values()[i]);
                 if (!Visuals.groups().contains(group)) group = "All";
-            }, "Meteor", "55N");
+            }, "Meteor", "Yart");
             label("Visual Source: " + Visuals.label(Config.data.visualSource), 142, 653, 13, Theme.dim(), 220);
         }
         if (visuals) dropdown(552, 267, 190, group.equals("All") ? "Group: All" : group, Visuals.groups(), v -> { group = v; page = 0; });

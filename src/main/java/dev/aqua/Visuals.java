@@ -44,15 +44,18 @@ public final class Visuals {
 
     /** Meteor modules shown here as well; they also stay in their own tab. */
     private static final Map<String, Group> METEOR = new LinkedHashMap<>();
-    /** The visuals that both sets have: ours or Meteor's, then 55N's. */
+    /** The visuals that both sets have: ours or Meteor's, then Yart's. */
     private static final Map<String, String> SAME = Map.ofEntries(
         Map.entry("jump-rings", "jump-circles"), Map.entry("target-halo", "target-esp"), Map.entry("light-trail", "trails"),
-        Map.entry("hit-sparks", "hit-particles"), Map.entry("custom-fov", "custom-fov-55n"), Map.entry("low-fire", "low-fire-55n"),
-        Map.entry("fireflies", "fireflies-55n"), Map.entry("drift", "atmosphere"), Map.entry("color-grading", "color-grading-55n"),
-        Map.entry("motion-blur", "motion-blur-55n"), Map.entry("block-selection", "block-highlight"), Map.entry("hole-esp", "hole-esp-55n"),
-        Map.entry("hand-view", "view-model"), Map.entry("time-changer", "custom-sky"));
+        Map.entry("hit-sparks", "hit-particles"), Map.entry("custom-fov", "custom-fov-yart"), Map.entry("low-fire", "low-fire-yart"),
+        Map.entry("fireflies", "fireflies-yart"), Map.entry("drift", "atmosphere"), Map.entry("color-grading", "color-grading-yart"),
+        Map.entry("motion-blur", "motion-blur-yart"), Map.entry("block-selection", "block-highlight"), Map.entry("hole-esp", "hole-esp-yart"),
+        Map.entry("hand-view", "view-model"), Map.entry("time-changer", "custom-sky"),
+        Map.entry("waypoints", "waypoints-yart"));
+    /** Together these do the job of Meteor's ESP. */
+    private static final List<String> ESP = List.of("mob-esp", "loot-esp", "heat-esp");
     private static final List<Visual> OWN = new ArrayList<>();
-    private static boolean restored;
+    private static boolean restored, adjusting;
     private static int ticks;
 
     static {
@@ -88,7 +91,7 @@ public final class Visuals {
 
     static String caption(Module m) {
         Group g = groupOf(m);
-        return g == null ? Bridge.source(m) : m instanceof Nova ? g.label + " • 55N" : m instanceof Visual ? g.label : g.label + " • Meteor";
+        return g == null ? Bridge.source(m) : m instanceof Nova ? g.label + " • Yart" : m instanceof Visual ? g.label : g.label + " • Meteor";
     }
 
     /** Ours first within each group. */
@@ -105,13 +108,13 @@ public final class Visuals {
             .toList();
     }
 
-    // ---- Meteor or 55N ----
+    // ---- Meteor or Yart ----
 
-    /** Null for what belongs to both: the HUD, Discord and those Meteor modules that 55N has no version of. */
+    /** Null for what belongs to both: the HUD, Discord and those Meteor modules that Yart has no version of. */
     static VisualSource sourceOf(Module m) {
-        if (m instanceof Nova) return VisualSource.N55;
+        if (m instanceof Nova) return VisualSource.YART;
         if (m instanceof HudVisual || m instanceof DiscordPresence) return null;
-        return m instanceof Visual || SAME.containsKey(m.name) ? VisualSource.METEOR : null;
+        return m instanceof Visual || SAME.containsKey(m.name) || m.name.equals("esp") ? VisualSource.METEOR : null;
     }
 
     static boolean available(Module m) {
@@ -119,26 +122,33 @@ public final class Visuals {
         return source == null || source == Config.data.visualSource;
     }
 
-    private static Module counterpart(Module m) {
-        for (Map.Entry<String, String> pair : SAME.entrySet()) {
-            if (pair.getKey().equals(m.name)) return Modules.get().get(pair.getValue());
-            if (pair.getValue().equals(m.name)) return Modules.get().get(pair.getKey());
+    /** What takes over from m in the other set; empty if nothing does. */
+    private static List<Module> counterparts(Module m) {
+        if (m.name.equals("esp")) {
+            List<String> before = ESP.stream().filter(Config.data.visualsPaused::contains).toList();
+            return (before.isEmpty() ? ESP : before).stream().map(Modules.get()::get).toList();
         }
-        return null;
+        if (ESP.contains(m.name)) return List.of(Modules.get().get("esp"));
+        for (Map.Entry<String, String> pair : SAME.entrySet()) {
+            if (pair.getKey().equals(m.name)) return List.of(Modules.get().get(pair.getValue()));
+            if (pair.getValue().equals(m.name)) return List.of(Modules.get().get(pair.getKey()));
+        }
+        return List.of();
     }
 
     /** What is on goes off and its counterpart on; what has none waits until you switch back. */
     static void use(VisualSource source) {
         if (source == Config.data.visualSource) return;
-        List<Module> off = new ArrayList<>(), on = new ArrayList<>();
+        Set<Module> off = new LinkedHashSet<>(), on = new LinkedHashSet<>();
         Set<String> paused = new LinkedHashSet<>();
         for (Module m : Modules.get().getAll()) {
-            if (sourceOf(m) == source && Config.data.visualsPaused.contains(m.name)) on.add(m);
+            // Those behind Meteor's ESP only return along with it.
+            if (sourceOf(m) == source && Config.data.visualsPaused.contains(m.name) && !ESP.contains(m.name)) on.add(m);
             if (!m.isActive() || sourceOf(m) != Config.data.visualSource) continue;
             off.add(m);
-            Module same = counterpart(m);
-            if (same == null) paused.add(m.name);
-            else on.add(same);
+            List<Module> same = counterparts(m);
+            if (same.isEmpty() || ESP.contains(m.name)) paused.add(m.name);
+            on.addAll(same);
         }
         Config.data.visualSource = source;
         Config.data.visualsPaused = paused;
@@ -149,16 +159,25 @@ public final class Visuals {
         Config.save();
     }
 
-    static String label(VisualSource source) { return source == VisualSource.N55 ? "55N" : "Meteor"; }
+    static String label(VisualSource source) { return source == VisualSource.YART ? "Yart" : "Meteor"; }
+
+    /** At the start and after a profile, what belongs to the other set hands over to its counterpart instead of just going off. */
+    static void adjust() { adjusting = true; }
 
     /** Binds, commands and Meteor's own menu can still switch on a visual of the other set. */
     private static void settle() {
+        boolean swap = adjusting;
+        adjusting = false;
         for (Module m : Modules.get().getActive().toArray(Module[]::new)) {
             if (available(m)) continue;
             Toasts.expectOff(m);
+            List<Module> same = swap ? counterparts(m) : List.of();
             m.disable();
-            Toasts.push("visual-source", m.title + " needs Visual Source: " + label(sourceOf(m)), Toasts.Kind.BAD);
+            same.forEach(Module::enable);
+            if (same.isEmpty())
+                Toasts.push("visual-source", m.title + " needs Visual Source: " + label(sourceOf(m)), Toasts.Kind.BAD);
         }
+        if (swap) Toasts.rebase();
     }
 
     // ---- saving ----
@@ -168,6 +187,7 @@ public final class Visuals {
         if (!restored) {
             restored = true;
             restore();
+            adjust();
             return;
         }
         settle();

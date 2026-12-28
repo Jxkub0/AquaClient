@@ -124,7 +124,7 @@ final class ProfileStore {
 
     // ---- files ----
     private static JsonObject read(Path file) throws IOException {
-        JsonElement root = JsonParser.parseString(Files.readString(file));
+        JsonElement root = JsonParser.parseString(Config.renamed(Files.readString(file)));
         if (!root.isJsonObject() || !(root.getAsJsonObject().get("modules") instanceof JsonObject))
             throw new IOException("Not an Aqua profile: " + file.getFileName());
         return root.getAsJsonObject();

@@ -29,26 +29,26 @@ public abstract class Nova extends Visual {
     static final Logger LOGGER = LogUtils.getLogger();
     static final Minecraft mc = Minecraft.getInstance();
     /** Names that Meteor or our own visuals already use. */
-    private static final Set<String> TAKEN = Set.of("hole-esp", "low-fire", "fireflies", "custom-fov", "color-grading", "motion-blur");
+    private static final Set<String> TAKEN = Set.of("hole-esp", "low-fire", "fireflies", "custom-fov", "color-grading", "motion-blur", "waypoints");
     private static final Map<Class<?>, Nova> TABLE = new IdentityHashMap<>();
     private static List<Nova> all = List.of();
 
     Nova(Visuals.Group group, String name, String description) {
         super(group, unique(slug(name)), description);
-        ((ModuleTitle) this).aqua$setTitle(TAKEN.contains(slug(name)) ? name + " 55N" : name);
+        ((ModuleTitle) this).aqua$setTitle(TAKEN.contains(slug(name)) ? name + " Yart" : name);
     }
 
     static String slug(String name) {
         return name.toLowerCase(Locale.ROOT).replace("'", "").replaceAll("[^a-z0-9]+", "-");
     }
 
-    private static String unique(String name) { return TAKEN.contains(name) ? name + "-55n" : name; }
+    private static String unique(String name) { return TAKEN.contains(name) ? name + "-yart" : name; }
 
     /** Every ported visual, in the order the tab lists them. */
     public static List<Nova> create() {
         all = List.of(new Character3D(), new ButterflyKnife(), new DxmyTotems(), new Glass(), new Emotes(),
             new JumpCircles(), new TargetEsp(), new Trails(), new HitParticles(), new BlockHighlight(), new HoleEsp(),
-            new SpawnerBeam(), new BlockNotifier(), new NoExplosions(), new NoFarmLag(),
+            new SpawnerBeam(), new BlockNotifier(), new MobEsp(), new LootEsp(), new HeatEsp(), new Waypoints(), new NoExplosions(), new NoFarmLag(),
             new HandAura(), new ViewModel(), new TotemView(), new SwingSpeed(), new CustomFov(), new LowFire(),
             new Atmosphere(), new Fireflies(), new CustomSky(), new ClearWater(), new ColorGrading(), new MotionBlur());
         for (Nova module : all) TABLE.put(module.getClass(), module);
@@ -66,6 +66,8 @@ public abstract class Nova extends Visual {
 
     static List<Nova> all() { return all; }
 
+    public static List<WorldOverlay.Label> tags() { return Stage.labels(); }
+
     /** Null until registered. Asked for every entity and item drawn, so not looked up in Meteor. */
     public static <T extends Nova> T get(Class<T> type) { return type.cast(TABLE.get(type)); }
 
@@ -80,6 +82,8 @@ public abstract class Nova extends Visual {
 
     void tick() {}
     void render(WorldOverlay.Frame frame) {}
+    /** Runs while the HUD is put together; only for frame.label. */
+    void labels(WorldOverlay.Frame frame) {}
     void onEnable() {}
     void onDisable() {}
     void onSettingChanged(Option<?> option) {}
