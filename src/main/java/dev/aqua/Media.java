@@ -34,6 +34,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import javax.imageio.ImageIO;
+import net.minecraft.client.Minecraft;
 
 /**
  * What is playing. 55N asked Windows through a hidden PowerShell script; this never starts a shell. On Windows it reads the title
@@ -90,6 +91,7 @@ final class Media {
     /** Something that has to be installed or allowed first is not asked for every second. */
     private static final long PATIENCE = TimeUnit.SECONDS.toNanos(20);
     private static long missingAt;
+    private static int skipped = 3;
     private static String artOf = "";
     private static ScheduledExecutorService worker;
 
@@ -107,8 +109,14 @@ final class Media {
         if (worker != null) return;
         worker = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("aqua-music").factory());
         worker.scheduleWithFixedDelay(() -> {
-            if (wanted.getAsBoolean()) look();
-            else track = null;
+            Track last = track;
+            // Every second only while there is something to follow and somebody looking.
+            boolean idle = last == null || !last.playing || !Minecraft.getInstance().isWindowActive();
+            if (!wanted.getAsBoolean()) track = null;
+            else if (!idle || ++skipped >= 3) {
+                skipped = 0;
+                look();
+            }
         }, 0, 1, TimeUnit.SECONDS);
     }
 
@@ -154,6 +162,7 @@ final class Media {
         worker.execute(() -> {
             try {
                 job.run();
+                skipped = 3;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (IOException | RuntimeException | LinkageError e) {

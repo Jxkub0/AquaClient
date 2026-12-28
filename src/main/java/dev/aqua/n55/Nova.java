@@ -55,7 +55,14 @@ public abstract class Nova extends Visual {
             new Atmosphere(), new Fireflies(), new CustomSky(), new Weather(), new Gamma(), new ClearWater(), new ColorGrading(), new MotionBlur());
         for (Nova module : all) TABLE.put(module.getClass(), module);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            for (Nova module : all) module.guard(module::tick);
+            for (Nova module : all) {
+                if (!module.isEnabled()) continue;
+                try {
+                    module.tick();
+                } catch (RuntimeException e) {
+                    module.broke(e);
+                }
+            }
         });
         ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
             get(SpawnerBeam.class).loaded(chunk);
@@ -75,15 +82,10 @@ public abstract class Nova extends Visual {
 
     static List<Nova> all() { return all; }
 
-    /** Runs one of its hooks. A visual that breaks is switched off, so it cannot take the game down with it. */
-    void guard(Runnable hook) {
-        if (!isEnabled()) return;
-        try {
-            hook.run();
-        } catch (RuntimeException e) {
-            Fallback.report(title + " ran into a problem", "switched off", e);
-            disable();
-        }
+    /** A visual that breaks is switched off, so it cannot take the game down with it. */
+    void broke(RuntimeException e) {
+        Fallback.report(title + " ran into a problem", "switched off", e);
+        disable();
     }
 
     /** Tells everything that is on that the panic key was pressed. */

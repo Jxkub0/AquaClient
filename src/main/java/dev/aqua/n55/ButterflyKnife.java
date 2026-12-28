@@ -203,17 +203,28 @@ public class ButterflyKnife extends Nova {
         if (!knife.isEnabled() || entity != mc.player || !context.firstPerson()) {
             return false;
         } else if (stack == mc.player.getMainHandItem() && knife.shows(stack)) {
+            Fallback.Gate gate = knife.gates.computeIfAbsent(knife.style.get(), style -> new Fallback.Gate());
+            if (gate.shut()) return false;
             RuntimeException problem = knife.model().problem(knife.gripColorFor(), knife.bladeColorFor());
-            if (problem != null) {
-                Fallback.report("The " + knife.style.get() + " knife didn't load", "showing the held item", problem);
-                return false;
+            if (problem == null) {
+                // On a stack of its own: if it stops half way, the game's is still in order.
+                PoseStack own = new PoseStack();
+                own.last().set(pose.last());
+                try {
+                    knife.draw(own, collector, light, context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
+                    return true;
+                } catch (RuntimeException e) {
+                    problem = e;
+                }
             }
-            knife.draw(pose, collector, light, context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
-            return true;
+            gate.shut("The " + knife.style.get() + " knife didn't load", "showing the held item", problem);
+            return false;
         } else {
             return false;
         }
     }
+
+    private final java.util.Map<String, Fallback.Gate> gates = new java.util.HashMap<>();
 
     private KnifeModel model() {
         KnifeModel model = switch (this.style.get()) {

@@ -31,16 +31,16 @@ final class VapeModel {
     private static final Quaternionf AIM = new Quaternionf().rotationTo(new Vector3f(0.0F, 0.0F, -1.0F), new Vector3f(0.579F, -0.769F, -0.271F).normalize());
     private static final float LIPS_GAP = 0.2F;
     private static final Identifier WHITE = Identifier.fromNamespaceAndPath("aquaclient", "dynamic/vape_white");
-    private boolean registered, broken;
+    private final Fallback.Gate gate = new Fallback.Gate();
+    private boolean registered;
 
     void submit(PoseStack pose, SubmitNodeCollector collector, int light, float scale, int bodyColor, float glow) {
         if (!this.registered) {
-            if (this.broken) return;
+            if (this.gate.shut()) return;
             try {
                 this.register();
             } catch (RuntimeException e) {
-                this.broken = true;
-                Fallback.report("The vape didn't load", "leaving it out", e);
+                this.gate.shut("The vape didn't load", "leaving it out", e);
                 return;
             }
         }

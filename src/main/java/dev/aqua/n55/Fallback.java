@@ -23,6 +23,8 @@ import java.util.Set;
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.item.ItemModel;
 import net.minecraft.client.renderer.item.MissingItemModel;
 import net.minecraft.resources.Identifier;
@@ -58,7 +60,24 @@ public final class Fallback {
     private static Identifier id(String path) { return Identifier.fromNamespaceAndPath("aquaclient", path); }
 
     /** Goes up with every resource reload, which may mend what was broken. */
-    static int generation() { return generation; }
+    public static int generation() { return generation; }
+
+    /** Something that failed. It stays out of use until a resource reload gives it another chance. */
+    public static final class Gate {
+        private int shutAt = -1;
+
+        public boolean shut() { return shutAt == generation; }
+
+        public void shut(String what, String instead, Throwable why) {
+            shutAt = generation;
+            report(what, instead, why);
+        }
+    }
+
+    /** The purple and black squares, which are never what anybody wanted to see. */
+    public static boolean missing(TextureAtlasSprite sprite) {
+        return sprite == null || sprite.contents().name().equals(MissingTextureAtlasSprite.getLocation());
+    }
 
     /** True while shaders, models and textures are being replaced: nothing can be said about them then. */
     static boolean reloading() {

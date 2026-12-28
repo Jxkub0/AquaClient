@@ -25,6 +25,12 @@ final class AquaSecPanel {
         new Option("debugAlerts", "Debug Alerts", "Reports every probed key"),
         new Option("debugCommand", "Debug Command", "Adds the /opsec chat command"),
     };
+
+    static String title(String key) {
+        for (Option o : OPTIONS) if (o.key.equals(key)) return o.title;
+        return key;
+    }
+
     private static final float W = 326, H = 48, X = 142, COLUMN = 339, TOP = 380, PITCH = 53;
 
     void draw(HubScreen s) {

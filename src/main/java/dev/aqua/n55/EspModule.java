@@ -12,7 +12,9 @@ package dev.aqua.n55;
 import dev.aqua.Visuals;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,8 +60,12 @@ abstract class EspModule extends Nova {
         new NumberSetting("Tracer Thickness", "Width of the tracers and outlines, in screen pixels.", 1.0, 0.5, 3.0, 0.25).suffix("px")
     );
     private final Map<Block, Integer> colors;
-    private final Map<Long, List<Target>> found = new HashMap<>();
-    private final Set<Long> dirty = new HashSet<>();
+    private final Long2ObjectOpenHashMap<List<Target>> found = new Long2ObjectOpenHashMap<>();
+    private final LongOpenHashSet dirty = new LongOpenHashSet();
+    /** The chosen blocks, as a set to ask quickly. */
+    private Set<Block> wanted = Set.of();
+    /** Everything in range was searched from this chunk, so there is nothing to look for until something changes. */
+    private long doneAt = ChunkPos.INVALID_CHUNK_POS;
     private int seenVersion = -1;
     private ClientLevel seenLevel;
     private int[][] offsets = new int[0][];
@@ -77,11 +83,16 @@ abstract class EspModule extends Nova {
     private void forget() {
         this.found.clear();
         this.dirty.clear();
+        this.doneAt = ChunkPos.INVALID_CHUNK_POS;
     }
 
-    void unloaded(LevelChunk chunk) { this.found.remove(chunk.getPos().pack()); }
+    void unloaded(LevelChunk chunk) { this.loaded(chunk); }
 
-    void loaded(LevelChunk chunk) { this.found.remove(chunk.getPos().pack()); }
+    void loaded(LevelChunk chunk) {
+        if (!this.isActive()) return;
+        this.found.remove(chunk.getPos().pack());
+        this.doneAt = ChunkPos.INVALID_CHUNK_POS;
+    }
 
     void blockChanged(BlockPos pos, BlockState old, BlockState now) {
         if (!this.isEnabled() || !this.blocks.contains(old.getBlock()) && !this.blocks.contains(now.getBlock())) return;
@@ -92,8 +103,10 @@ abstract class EspModule extends Nova {
 
     private void processDirty(ClientLevel level) {
         if (this.dirty.isEmpty()) return;
-        Set<Block> wanted = new HashSet<>(this.blocks.get());
-        for (long key : this.dirty) if (this.found.containsKey(key)) this.scan(level, ChunkPos.getX(key), ChunkPos.getZ(key), wanted);
+        for (LongIterator it = this.dirty.iterator(); it.hasNext();) {
+            long key = it.nextLong();
+            if (this.found.containsKey(key)) this.scan(level, ChunkPos.getX(key), ChunkPos.getZ(key), this.wanted);
+        }
         this.dirty.clear();
     }
 
@@ -106,6 +119,7 @@ abstract class EspModule extends Nova {
         }
         if (this.blocks.version() != this.seenVersion || level != this.seenLevel) {
             this.forget();
+            this.wanted = new HashSet<>(this.blocks.get());
             this.seenVersion = this.blocks.version();
             this.seenLevel = level;
         }
@@ -113,20 +127,25 @@ abstract class EspModule extends Nova {
         if (radius != this.offsetsRadius) {
             this.offsets = offsetsWithin(radius);
             this.offsetsRadius = radius;
+            this.doneAt = ChunkPos.INVALID_CHUNK_POS;
         }
         ChunkPos center = mc.player.chunkPosition();
-        this.found.keySet().removeIf(key -> {
+        this.processDirty(level);
+        long here = center.pack();
+        // Chunks that are not here yet report themselves once they are, see loaded.
+        if (this.doneAt == here) return;
+        this.found.keySet().removeIf((long key) -> {
             int dx = ChunkPos.getX(key) - center.x(), dz = ChunkPos.getZ(key) - center.z();
             return dx * dx + dz * dz > radius * radius;
         });
-        this.processDirty(level);
-        Set<Block> wanted = new HashSet<>(this.blocks.get());
-        if (wanted.isEmpty()) return;
+        if (this.wanted.isEmpty()) return;
         long deadline = System.nanoTime() + SEARCH_NANOS;
-        for (int i = 0; i < this.offsets.length && System.nanoTime() < deadline; i++) {
+        for (int i = 0; i < this.offsets.length; i++) {
+            if (System.nanoTime() >= deadline) return;
             int cx = center.x() + this.offsets[i][0], cz = center.z() + this.offsets[i][1];
-            if (!this.found.containsKey(ChunkPos.pack(cx, cz))) this.scan(level, cx, cz, wanted);
+            if (!this.found.containsKey(ChunkPos.pack(cx, cz))) this.scan(level, cx, cz, this.wanted);
         }
+        this.doneAt = here;
     }
 
     /** Nearest first. */

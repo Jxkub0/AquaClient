@@ -7,10 +7,12 @@
  */
 package dev.aqua.mixin;
 
+import dev.aqua.SafeStream;
 import dev.aqua.n55.NameTags;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,6 +22,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class EntityRendererMixin {
     @Inject(method = "getNameTag", at = @At("HEAD"), cancellable = true)
     private void aqua$ownTag(Entity entity, CallbackInfoReturnable<Component> cir) {
-        if (NameTags.replaces(entity)) cir.setReturnValue(null);
+        if (NameTags.replaces(entity) || entity instanceof Player && SafeStream.on()) cir.setReturnValue(null);
     }
 }

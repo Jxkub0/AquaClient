@@ -148,9 +148,14 @@ final class SetupScreen extends GlassScreen {
         text("Accent Glow", 356, 436, 16, Theme.text());
         String[] accents = {"Cyan", "Violet", "Aqua Mix", "Ice White"};
         for (Config.Accent a : Config.Accent.values()) {
+            // Colors of your own are picked in the settings.
+            if (a == Config.Accent.CUSTOM) continue;
             float x = 356 + a.ordinal() * 146;
             button(x, 458, 136, 40 * sizeFactor(), accents[a.ordinal()],
-                Config.data.accent == a, () -> Config.data.accent = a);
+                Config.data.accent == a, () -> {
+                    Config.data.accent = a;
+                    Config.data.themePreset = "";
+                });
             box(x + 38, 514, 60, 8, 4, Theme.alpha(Theme.accent(a), 0.55f), Theme.alpha(Theme.accent(a), 0.8f));
         }
     }

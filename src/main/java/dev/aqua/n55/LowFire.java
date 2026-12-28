@@ -46,7 +46,8 @@ public class LowFire extends Nova {
     );
     public final ColorSetting flameColor = this.add(new ColorSetting("Flame Color", "Color of the flames with the Custom color.", 4172287));
     private int frames;
-    private boolean triedTexture;
+    private int tried = -1;
+    private static final Fallback.Gate ABSENT = new Fallback.Gate();
 
     public LowFire() {
         super(Visuals.Group.FIRST_PERSON, "Low Fire", "Lowers the fire on your screen and lets you color it.");
@@ -55,6 +56,13 @@ public class LowFire extends Nova {
     public static boolean draw(PoseStack pose, SubmitNodeCollector collector, TextureAtlasSprite sprite) {
         LowFire fire = Nova.get(LowFire.class);
         return fire != null && fire.render(pose, collector, sprite);
+    }
+
+    /** True if there are no flames to show, only the box for a missing picture: then the screen stays free, whichever visual is on. */
+    public static boolean absent(TextureAtlasSprite sprite) {
+        if (!Fallback.missing(sprite)) return false;
+        if (!ABSENT.shut() && !Fallback.reloading()) ABSENT.shut("The fire texture is missing", "showing no fire on your screen", null);
+        return true;
     }
 
     private boolean render(PoseStack pose, SubmitNodeCollector collector, TextureAtlasSprite sprite) {
@@ -66,11 +74,15 @@ public class LowFire extends Nova {
             return true;
         }
 
+        boolean grey = !this.colorMode.is("Normal") && this.greyFireReady();
+        if (!grey && Fallback.missing(sprite)) {
+            return absent(sprite);
+        }
+
         float halfScreen = 0.5F * (float)Math.tan(Math.toRadians(mc.options.fov().get()) / 2.0);
         float drop = (0.02F + halfScreen + 0.05F) * (1.0F - this.height.get().floatValue() / 100.0F);
         float alpha = this.opacity.get().floatValue() / 100.0F;
         int color = 16777215;
-        boolean grey = !this.colorMode.is("Normal") && this.greyFireReady();
         Identifier texture;
         float u0;
         float u1;
@@ -120,15 +132,10 @@ public class LowFire extends Nova {
     }
 
     private boolean greyFireReady() {
-        if (this.frames > 0) {
-            return true;
-        }
-
-        if (this.triedTexture) {
-            return false;
-        }
-
-        this.triedTexture = true;
+        // Another resource pack may have brought other flames, or mended broken ones.
+        if (this.tried == Fallback.generation() || Fallback.reloading()) return this.frames > 0;
+        this.tried = Fallback.generation();
+        this.frames = 0;
         Optional<Resource> resource = mc.getResourceManager().getResource(FIRE_TEXTURE);
         if (resource.isEmpty()) {
             Fallback.report("The colored fire didn't load", "showing the usual fire", null);
@@ -139,6 +146,7 @@ public class LowFire extends Nova {
             NativeImage image = NativeImage.read(in);
             int w = image.getWidth();
             int h = image.getHeight();
+            if (w < 1 || h < 1) throw new IOException("empty picture");
 
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {

@@ -346,7 +346,7 @@ public class OpsecConfig {
 
     // Alerts and logging
     public boolean shouldShowAlerts() {
-        return settings.isShowAlerts();
+        return settings.isShowAlerts() && !aurick.opsec.mod.AquaBridge.alertsMuted();
     }
 
     public boolean shouldShowToasts() {

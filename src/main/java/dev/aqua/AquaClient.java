@@ -10,8 +10,12 @@ package dev.aqua;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 
 public class AquaClient implements ClientModInitializer {
     private boolean prompted;
@@ -21,11 +25,18 @@ public class AquaClient implements ClientModInitializer {
         Config.load();
         Panic.sync();
         HudOverlay.register();
+        // Written text is kept as it was laid out; other resource packs may bring other fonts.
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(Identifier.fromNamespaceAndPath("aquaclient", "text"),
+            (ResourceManagerReloadListener) manager -> Glass.forget());
+        AutoPanic.register();
+        ProfileStore.refresh();
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.flush());
         // First launch: show the wizard once over the title screen.
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             Visuals.tick();
             Toasts.tick();
+            HudOverlay.tick();
+            AutoPanic.tick(mc);
             Conflicts.tick();
             if (!prompted && !Config.data.setupCompleted && mc.gui.screen() instanceof TitleScreen) {
                 prompted = true;

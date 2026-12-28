@@ -32,6 +32,7 @@ final class MusicHud extends HudVisual {
     private final Setting<Keybind> toggle = key("play-pause", "Pauses or resumes the music.");
     private final Setting<Keybind> next = key("next", "Skips to the next song.");
     private final Setting<Keybind> previous = key("previous", "Goes back a song.");
+    private final List<Setting<Keybind>> keys = List.of(toggle, next, previous);
     private final boolean[] down = new boolean[3];
     private BufferedImage shown;
     private DynamicTexture cover;
@@ -48,7 +49,7 @@ final class MusicHud extends HudVisual {
 
     /** Watches the three keys, which work in the game but not while a screen is open. */
     void tick() {
-        List<Setting<Keybind>> keys = List.of(toggle, next, previous);
+        if (!isActive()) return;
         for (int i = 0; i < 3; i++) {
             boolean now = isActive() && mc.gui.screen() == null && keys.get(i).get().isSet() && keys.get(i).get().isPressed();
             if (now && !down[i]) Media.send(Media.Command.values()[i]);

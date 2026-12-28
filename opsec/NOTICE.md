@@ -17,4 +17,4 @@ and the `opsec` jar built from it. The jar carries this source in `META-INF/opse
 - Removed the title screen splash text, which replaced all of the game's own.
 - The update check and the jar integrity check are not started: both compare this jar with releases of the original.
 - Added `AquaBridge`, through which another mod can read and change the settings, open the settings screen and mute
-  OpSec's toasts, and `FileDialogs`.
+  OpSec's toasts and chat alerts, and `FileDialogs`.

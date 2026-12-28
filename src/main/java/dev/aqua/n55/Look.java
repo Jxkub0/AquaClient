@@ -10,6 +10,7 @@
 
 package dev.aqua.n55;
 
+import dev.aqua.SafeStream;
 import dev.aqua.Theme;
 import meteordevelopment.meteorclient.systems.config.Config;
 import meteordevelopment.meteorclient.systems.friends.Friends;
@@ -34,6 +35,7 @@ public final class Look {
 
     /** As Meteor's Name Protect wants it shown. */
     static String name(Player player) {
+        if (SafeStream.on()) return "Player";
         String name = player.getName().getString();
         return player == Minecraft.getInstance().player ? Modules.get().get(NameProtect.class).getName(name) : name;
     }

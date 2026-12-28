@@ -7,6 +7,8 @@
  */
 package dev.aqua;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -67,6 +69,21 @@ final class AquaSec {
     static void muteToasts(boolean muted) {
         Consumer<Boolean> mute = shared("mute_toasts");
         if (mute != null) mute.accept(muted);
+    }
+
+    static void muteAlerts(boolean muted) {
+        Consumer<Boolean> mute = shared("mute_alerts");
+        if (mute != null) mute.accept(muted);
+    }
+
+    /** What a server can tell a modded game by; on, unless you changed that. */
+    static final String[] CORE = {MAIN, "translationProtection"};
+
+    /** Which parts of that are off, and Aqua can switch on. */
+    static List<String> missing() {
+        List<String> off = new ArrayList<>();
+        if (available()) for (String part : CORE) if (managedBy(part) == null && !on(part)) off.add(part);
+        return off;
     }
 
     /** Whether the module list shows the AquaSec card. */

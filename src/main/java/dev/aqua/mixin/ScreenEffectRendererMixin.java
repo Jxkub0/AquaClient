@@ -23,10 +23,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** The Low Fire visual. */
 @Mixin(ScreenEffectRenderer.class)
 public abstract class ScreenEffectRendererMixin {
-    /** 55N draws both flames itself. */
+    /** Yart draws both flames itself. */
     @Inject(method = "submitFire", at = @At("HEAD"), cancellable = true)
     private static void aqua$lowFire(PoseStack pose, SubmitNodeCollector collector, TextureAtlasSprite sprite, CallbackInfo ci) {
-        if (dev.aqua.n55.LowFire.draw(pose, collector, sprite)) ci.cancel();
+        if (dev.aqua.n55.LowFire.draw(pose, collector, sprite) || dev.aqua.n55.LowFire.absent(sprite)) ci.cancel();
     }
 
     /** The matrix is the caller's scratch copy, set anew for each of the two flames. */

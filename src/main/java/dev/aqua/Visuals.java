@@ -40,9 +40,6 @@ public final class Visuals {
     }
 
     static final String TAB = "Visuals";
-    /** Changes are looked for this often, in ticks. */
-    private static final int WATCH = 20;
-
     /** Meteor modules shown here as well; they also stay in their own tab. */
     private static final Map<String, Group> METEOR = new LinkedHashMap<>();
     /** The visuals that both sets have: ours or Meteor's, then Yart's. */
@@ -74,7 +71,7 @@ public final class Visuals {
     static void register() {
         OWN.addAll(List.of(new Keystrokes(), new InventoryView(), new TotemCounter(), new Direction(), new Hotkeys(),
             new JumpRings(), new TargetHalo(), new LightTrail(), new HitSparks(),
-            new CustomFov(), new LowFire(),
+            new CustomFov(), new LowFire(), new Crosshair(), new Vignette(),
             new Fireflies(), new Drift(), new ColorGrading(), new MotionBlur(), new MusicHud(), new DiscordPresence()));
         OWN.addAll(Nova.create());
         for (Visual v : OWN) Modules.get().add(v);
@@ -98,12 +95,12 @@ public final class Visuals {
     }
 
     /** Ours first within each group. */
-    static List<Module> find(String group, String query) {
+    static List<Module> find(String group, String query, boolean both) {
         String q = query.strip().toLowerCase(Locale.ROOT);
         return Modules.get().getAll().stream()
             // A visual moved to another tab leaves this one; a module moved here from elsewhere has no group.
             .filter(m -> Bridge.tabOf(m).equals(TAB) || !(m instanceof Visual) && METEOR.containsKey(m.name))
-            .filter(Visuals::available)
+            .filter(m -> both || available(m))
             .filter(m -> group.equals("All") || groupOf(m) != null && groupOf(m).label.equals(group))
             .filter(m -> (m.title + "\n" + m.name + "\n" + m.description + "\n" + caption(m)).toLowerCase(Locale.ROOT).contains(q))
             .sorted(Comparator.comparingInt((Module m) -> groupOf(m) == null ? 99 : groupOf(m).ordinal())
@@ -116,7 +113,7 @@ public final class Visuals {
     /** Null for what belongs to both: the HUD, Discord and those Meteor modules that Yart has no version of. */
     static VisualSource sourceOf(Module m) {
         if (m instanceof Nova) return VisualSource.YART;
-        if (m instanceof HudVisual || m instanceof DiscordPresence) return null;
+        if (m instanceof HudVisual || m instanceof DiscordPresence || m instanceof Crosshair || m instanceof Vignette) return null;
         return m instanceof Visual || SAME.containsKey(m.name) || m.name.equals("esp") ? VisualSource.METEOR : null;
     }
 
@@ -130,6 +127,9 @@ public final class Visuals {
         VisualSource source = sourceOf(m);
         return source == null || source == Config.data.visualSource;
     }
+
+    /** Switches to the set m belongs to, if it is in the other one. */
+    static void reach(Module m) { if (!available(m)) use(sourceOf(m)); }
 
     /** What takes over from m in the other set; empty if nothing does. */
     private static List<Module> counterparts(Module m) {
@@ -177,6 +177,9 @@ public final class Visuals {
     private static void settle() {
         boolean swap = adjusting;
         adjusting = false;
+        boolean settled = true;
+        for (Module m : Modules.get().getActive()) settled &= available(m);
+        if (settled && !swap) return;
         for (Module m : Modules.get().getActive().toArray(Module[]::new)) {
             if (available(m)) continue;
             Toasts.expectOff(m);
@@ -202,7 +205,10 @@ public final class Visuals {
         settle();
         Modules.get().get(MusicHud.class).tick();
         Modules.get().get(DiscordPresence.class).tick();
-        if (++ticks % WATCH == 0 && !snapshot().equals(Config.data.visuals)) Config.save();
+        // One visual a tick instead of all of them at once: writing them all down took longer than a frame.
+        if (OWN.isEmpty()) return;
+        Visual next = OWN.get(++ticks % OWN.size());
+        if (!state(next).equals(Config.data.visuals.get(next.name))) Config.save();
     }
 
     /** Puts the live state into the config, just before that is written. */
@@ -210,18 +216,32 @@ public final class Visuals {
 
     private static JsonObject snapshot() {
         JsonObject all = new JsonObject();
-        for (Visual v : OWN) {
-            JsonObject o = ProfileStore.state(v);
-            JsonObject options = new JsonObject();
-            for (SettingGroup group : v.settings)
-                for (Setting<?> s : group) {
-                    Tag value = s.toTag().get("value");
-                    if (value != null) options.add(s.name, NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, value));
-                }
-            o.add("settings", options);
-            all.add(v.name, o);
-        }
+        for (Visual v : OWN) all.add(v.name, state(v));
         return all;
+    }
+
+    private static JsonObject state(Visual v) {
+        JsonObject o = ProfileStore.state(v);
+        JsonObject options = new JsonObject();
+        for (SettingGroup group : v.settings)
+            for (Setting<?> s : group) {
+                JsonElement value = value(s);
+                if (value != null) options.add(s.name, value);
+            }
+        o.add("settings", options);
+        return o;
+    }
+
+    /** Null if there is nothing to write down. */
+    static JsonElement value(Setting<?> s) {
+        Tag value = s.toTag().get("value");
+        return value == null ? null : NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, value);
+    }
+
+    static void value(Setting<?> s, JsonElement value) {
+        CompoundTag tag = new CompoundTag();
+        tag.put("value", JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, value));
+        s.fromTag(tag);
     }
 
     private static void restore() {
@@ -248,9 +268,7 @@ public final class Visuals {
                     JsonElement value = options.get(s.name);
                     if (value == null || value.isJsonNull()) continue;
                     try {
-                        CompoundTag tag = new CompoundTag();
-                        tag.put("value", JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, value));
-                        s.fromTag(tag);
+                        value(s, value);
                     } catch (RuntimeException e) {
                         System.err.println("[Aqua] visual setting " + v.name + "/" + s.name + " skipped: " + e);
                     }

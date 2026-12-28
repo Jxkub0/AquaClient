@@ -31,7 +31,6 @@ public abstract class KnifeModel {
     private Finish finish = Finish.STEEL;
     private Finish paintedFinish;
     private boolean glow;
-    private RuntimeException problem;
 
     protected KnifeModel(String name, int texW, int texH) {
         this.textureId = Identifier.fromNamespaceAndPath("aquaclient", "dynamic/" + name);
@@ -52,20 +51,22 @@ public abstract class KnifeModel {
 
     /** Null if the knife's texture is there, else what went wrong with it. */
     public final RuntimeException problem(int handleColor, int bladeColor) {
-        if (this.problem == null) {
-            try {
-                this.texture(handleColor, bladeColor);
-            } catch (RuntimeException e) {
-                this.problem = e;
-            }
+        try {
+            this.texture(handleColor, bladeColor);
+            return null;
+        } catch (RuntimeException e) {
+            // Painted from the start the next time it is tried.
+            this.texture = null;
+            this.paintedFinish = null;
+            return e;
         }
-        return this.problem;
     }
 
     protected Identifier texture(int handleColor, int bladeColor) {
         if (this.texture == null) {
-            this.texture = new DynamicTexture(() -> "Aqua " + this.textureId.getPath(), new NativeImage(this.texW, this.texH, true));
-            Minecraft.getInstance().getTextureManager().register(this.textureId, this.texture);
+            DynamicTexture made = new DynamicTexture(() -> "Aqua " + this.textureId.getPath(), new NativeImage(this.texW, this.texH, true));
+            Minecraft.getInstance().getTextureManager().register(this.textureId, made);
+            this.texture = made;
         }
 
         if (handleColor != this.paintedHandle || bladeColor != this.paintedBlade || this.finish != this.paintedFinish) {

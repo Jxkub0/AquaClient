@@ -22,6 +22,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import meteordevelopment.meteorclient.settings.Setting;
+import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
@@ -86,6 +88,7 @@ final class ProfileStore {
         root.add("settings", Config.snapshot());
         root.add("modules", modules());
         String json = new GsonBuilder().setPrettyPrinting().create().toJson(root);
+        Config.data.lastProfile = name;
         run("save", () -> {
             Files.createDirectories(DIR);
             Config.replace(file(name), json);
@@ -96,7 +99,11 @@ final class ProfileStore {
     static void load(String name) {
         run("load", () -> {
             JsonObject root = read(file(name));
-            Minecraft.getInstance().execute(() -> tell(apply(name, root), Toasts.Kind.GOOD));
+            Minecraft.getInstance().execute(() -> {
+                String outcome = apply(root, false);
+                Config.data.lastProfile = name;
+                tell("Loaded \"" + name + "\"" + outcome, Toasts.Kind.GOOD);
+            });
             return null;
         });
     }
@@ -185,8 +192,26 @@ final class ProfileStore {
         m.toggleOnBindRelease = flag(o, "toggleOnRelease");
     }
 
-    /** Modules the profile does not know (say, from an addon installed later) keep their state. */
-    private static String apply(String name, JsonObject root) {
+    /** What a share code does not mention goes back to its default; what it must not mention stays as it is. */
+    private static void options(Module m, JsonObject options, boolean own) {
+        for (SettingGroup group : m.settings)
+            for (Setting<?> s : group) {
+                if (!own && !Share.shareable(m, s)) continue;
+                JsonElement value = options.get(s.name);
+                try {
+                    if (value != null) Visuals.value(s, value);
+                    else if (s.wasChanged()) s.reset();
+                } catch (RuntimeException e) {
+                    System.err.println("[Aqua] setting " + m.name + "/" + s.name + " skipped: " + e);
+                }
+            }
+    }
+
+    /**
+     * Modules the profile does not know (say, from an addon installed later) keep their state. own: a backup, which
+     * brings back even what is yours alone. Returns what there is to say about it, or nothing.
+     */
+    static String apply(JsonObject root, boolean own) {
         JsonObject stored = root.getAsJsonObject("modules");
         List<Module> off = new ArrayList<>(), on = new ArrayList<>();
         // Decided up front, so the outcome does not depend on the order in which modules are switched.
@@ -202,6 +227,7 @@ final class ProfileStore {
             if (!m.serialize || !(stored.get(m.name) instanceof JsonObject o)) continue;
             try {
                 bind(m, o);
+                if (o.get("settings") instanceof JsonObject options) options(m, options, own);
             } catch (RuntimeException e) {
                 System.err.println("[Aqua] profile bind for " + m.name + " skipped: " + e);
                 failed++;
@@ -220,14 +246,14 @@ final class ProfileStore {
             }
         }
         try {
-            if (root.has("settings")) Config.adopt(root.get("settings"));
+            if (root.has("settings")) Config.adopt(root.getAsJsonObject("settings"), own);
         } catch (RuntimeException e) {
             System.err.println("[Aqua] profile settings skipped: " + e);
             failed++;
         }
         Toasts.rebase();
         Conflicts.tellSkipped(locked);
-        return "Loaded \"" + name + "\"" + (locked.isEmpty() ? "" : " • " + locked.size() + " locked left off")
+        return (locked.isEmpty() ? "" : " • " + locked.size() + " locked left off")
             + (failed == 0 ? "" : " • " + failed + " item(s) skipped, see log");
     }
 }

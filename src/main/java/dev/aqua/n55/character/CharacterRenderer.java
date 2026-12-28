@@ -25,6 +25,22 @@ public final class CharacterRenderer {
     }
 
     public static void submit(CharacterModel model, PlayerModel vanilla, PoseStack pose, SubmitNodeCollector collector, int light, int overlay) {
+        PoseStack own = copy(pose);
+        try {
+            body(model, vanilla, own, collector, light, overlay);
+        } catch (RuntimeException e) {
+            CharacterLibrary.fail(model, e);
+        }
+    }
+
+    /** If something goes wrong half way, the game's own stack is still in order. */
+    private static PoseStack copy(PoseStack pose) {
+        PoseStack own = new PoseStack();
+        own.last().set(pose.last());
+        return own;
+    }
+
+    private static void body(CharacterModel model, PlayerModel vanilla, PoseStack pose, SubmitNodeCollector collector, int light, int overlay) {
         pose.pushPose();
         vanilla.root().translateAndRotate(pose);
 
@@ -46,10 +62,13 @@ public final class CharacterRenderer {
         CharacterModel.Piece piece = model.piece(arm);
         if (piece != null) {
             vanillaArm.resetPose();
-            pose.pushPose();
-            follow(pose, vanillaArm, piece);
-            emit(piece, pose, collector, light, OverlayTexture.NO_OVERLAY);
-            pose.popPose();
+            PoseStack own = copy(pose);
+            try {
+                follow(own, vanillaArm, piece);
+                emit(piece, own, collector, light, OverlayTexture.NO_OVERLAY);
+            } catch (RuntimeException e) {
+                CharacterLibrary.fail(model, e);
+            }
         }
     }
 

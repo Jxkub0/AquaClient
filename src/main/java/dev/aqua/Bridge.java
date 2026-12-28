@@ -28,6 +28,16 @@ final class Bridge {
     static String tabOf(Module m) {
         String moved = Config.data.tabOverrides.get(m.name);
         if (moved != null && MOVABLE.contains(moved) && !moved.equals("Default")) return moved;
+        return home(m);
+    }
+
+    /** The tab a module of this name is in by default, or null if there is none. */
+    static String homeOf(String name) {
+        Module m = Modules.get().get(name);
+        return m == null ? null : home(m);
+    }
+
+    private static String home(Module m) {
         if (m instanceof Visual) return Visuals.TAB;
         if (m.addon != null && m.addon != MeteorClient.ADDON) return "Addons";
         if (m.category == Categories.Combat) return "Combat";
@@ -50,11 +60,12 @@ final class Bridge {
         return names;
     }
 
-    static List<Module> find(String tab, String addon, String query) {
+    /** tab: null for all of them. both: also what belongs to the visual source that is not in use. */
+    static List<Module> find(String tab, String addon, String query, boolean both) {
         String q = query.strip().toLowerCase(Locale.ROOT);
         return Modules.get().getAll().stream()
-            .filter(m -> tab.equals("Favorites") ? Config.data.favorites.contains(m.name) : tabOf(m).equals(tab))
-            .filter(Visuals::available)
+            .filter(m -> tab == null || (tab.equals("Favorites") ? Config.data.favorites.contains(m.name) : tabOf(m).equals(tab)))
+            .filter(m -> both || Visuals.available(m))
             .filter(m -> addon.equals("All") || source(m).equals(addon))
             .filter(m -> (m.title + "\n" + m.name + "\n" + m.description + "\n" + source(m))
                 .toLowerCase(Locale.ROOT).contains(q))

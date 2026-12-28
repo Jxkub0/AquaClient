@@ -1,0 +1,5 @@
+{
+  "ui_open": {"sounds": ["aquaclient:ui_open"]},
+  "ui_close": {"sounds": ["aquaclient:ui_close"]},
+  "ui_click": {"sounds": ["aquaclient:ui_click"]}
+}

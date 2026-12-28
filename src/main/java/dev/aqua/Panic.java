@@ -15,15 +15,18 @@ import meteordevelopment.meteorclient.gui.WidgetScreen;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.meteorclient.utils.misc.input.KeyBinds;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.client.gui.screens.inventory.BookEditScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.input.KeyEvent;
 
@@ -34,6 +37,8 @@ import net.minecraft.client.input.KeyEvent;
 public final class Panic {
     static final Keybind KEY = Keybind.none();
     private static boolean hidden;
+    /** The Fake Vanilla preset: nothing of Meteor or OpSec stays on the screen either. */
+    private static boolean clean;
     private static Screen reopen;
 
     private Panic() {}
@@ -41,7 +46,18 @@ public final class Panic {
     /** True while the menu must stay closed. */
     public static boolean hidden() { return hidden; }
 
-    static boolean hudHidden() { return hidden && Config.data.hideHudOnPanic; }
+    static boolean hudHidden() { return hidden && (clean || Config.data.hideHudOnPanic); }
+
+    /** True while the screen must look like that of an unmodded game. */
+    public static boolean clean() { return clean; }
+
+    /** Presses the panic key by itself. False without a key, as there would be no way back. */
+    static boolean engage() {
+        if (hidden) return true;
+        if (!KEY.isSet()) return false;
+        hide(Minecraft.getInstance(), true);
+        return true;
+    }
 
     /** The key stored under this name, or null if it is not a keyboard key that can be bound. */
     static InputConstants.Key parse(String name) {
@@ -78,17 +94,24 @@ public final class Panic {
         // The menu key stays the menu key, even if it was moved onto this one later.
         if (typing(mc.gui.screen()) || !hidden && KeyBinds.OPEN_GUI.matches(e)) return false;
         if (hidden) restore(mc);
-        else hide(mc);
+        else hide(mc, Config.data.fakeVanillaPanic);
         return true;
     }
 
-    private static void hide(Minecraft mc) {
+    private static void hide(Minecraft mc, boolean vanilla) {
         hidden = true;
+        clean = vanilla;
+        if (vanilla && mc.gui.screen() != null) tidy(mc.gui.screen(), false);
         Toasts.clear();
         AquaSec.muteToasts(true);
+        AquaSec.muteAlerts(vanilla);
         Nova.panic(true);
         Screen open = mc.gui.screen();
         reopen = open;
+        if (open instanceof PreJoinScreen warning) {
+            warning.onClose();
+            return;
+        }
         // Screens opened from our menu lead back to it.
         if (open instanceof WidgetScreen meteor) reopen = meteor.parent instanceof GlassScreen ? meteor.parent : null;
         else if (open != null && AquaSec.owns(open)) reopen = HubScreen.aquaSec();
@@ -97,13 +120,26 @@ public final class Panic {
     }
 
     private static void restore(Minecraft mc) {
-        hidden = false;
+        if (clean && mc.gui.screen() != null) tidy(mc.gui.screen(), true);
+        hidden = clean = false;
         AquaSec.muteToasts(false);
+        AquaSec.muteAlerts(false);
         Nova.panic(false);
         Screen open = mc.gui.screen();
         if (reopen instanceof GlassScreen glass && !glass.closing() && (open == null || open instanceof TitleScreen))
             mc.gui.setScreen(reopen);
         reopen = null;
+    }
+
+    /** The buttons Meteor and OpSec add to the game's own screens. Those screens keep them, just out of sight. */
+    public static void tidy(Screen screen, boolean show) {
+        if (!(screen instanceof JoinMultiplayerScreen) && !(screen instanceof DisconnectedScreen)) return;
+        for (GuiEventListener child : screen.children())
+            if (child instanceof Button button) {
+                String label = button.getMessage().getString();
+                if (label.equals("Accounts") || label.equals("Proxies") || label.equals("OpSec") || label.startsWith("Reconnect")
+                    || label.equals("Toggle Auto Reconnect")) button.visible = show;
+            }
     }
 
     /** Whether a key press belongs to a text field or to a key being bound. */

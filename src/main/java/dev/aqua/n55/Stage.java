@@ -43,7 +43,16 @@ final class Stage {
         FRAME.partialTick = event.tickDelta;
         Canvas.begin();
         try {
-            for (Nova module : Nova.all()) module.guard(() -> module.render(FRAME));
+            List<Nova> all = Nova.all();
+            for (int i = 0; i < all.size(); i++) {
+                Nova module = all.get(i);
+                if (!module.isEnabled()) continue;
+                try {
+                    module.render(FRAME);
+                } catch (RuntimeException e) {
+                    module.broke(e);
+                }
+            }
         } finally {
             Canvas.end();
         }
@@ -59,7 +68,16 @@ final class Stage {
         TAGS.screenW = mc.getWindow().getWidth();
         TAGS.screenH = mc.getWindow().getHeight();
         TAGS.partialTick = state.worldPartialTicks;
-        for (Nova module : Nova.all()) module.guard(() -> module.labels(TAGS));
+        List<Nova> all = Nova.all();
+        for (int i = 0; i < all.size(); i++) {
+            Nova module = all.get(i);
+            if (!module.isEnabled()) continue;
+            try {
+                module.labels(TAGS);
+            } catch (RuntimeException e) {
+                module.broke(e);
+            }
+        }
         return TAGS.labels;
     }
 

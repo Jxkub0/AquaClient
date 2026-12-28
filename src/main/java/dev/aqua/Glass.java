@@ -7,12 +7,16 @@
  */
 package dev.aqua;
 
+import java.util.HashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
+import org.joml.Matrix3x2f;
 
 /** The Liquid Glass painter, shared by the screens and the in-game HUD. */
 final class Glass {
@@ -23,95 +27,120 @@ final class Glass {
     GuiGraphicsExtractor g;
     /** Fades everything drawn through this painter. */
     float alpha = 1;
+    /** Corner Rounding for what is drawn next, or below 0 for that of the settings. */
+    float corner = -1;
+    boolean border = true;
+
+    static boolean still() { return Config.data.reduceMotion || !Config.data.transitions; }
 
     /** Eases current towards target; the same curve at any frame rate, scaled by the Animation Speed setting. */
     static float ease(float current, float target, float ms) {
+        if (still()) return target;
         float next = target + (current - target) * (float) Math.exp(-ms * Config.data.animationSpeed / 80);
         return Math.abs(target - next) < 0.002f ? target : next;
     }
 
+    private static int guiScale() { return Minecraft.getInstance().getWindow().getGuiScale(); }
+
+    private ScreenRectangle scissor() { return g.scissorStack.peek(); }
+
+    private int faded(int color) { return alpha < 1 ? Theme.alpha(color, alpha) : color; }
+
+    /** Radii follow the Corner Rounding setting, or the widget's own. */
+    private float rounded(float r) { return r * (corner < 0 ? Config.data.cornerRounding : corner) / 12; }
+
     void fill(int x1, int y1, int x2, int y2, int color) {
-        int c = alpha < 1 ? Theme.alpha(color, alpha) : color;
+        int c = faded(color);
         if (c >>> 24 != 0) g.fill(x1, y1, x2, y2, c);
     }
 
-    private void span(int x1, int y, int x2, int color) { if (x2 > x1) fill(x1, y, x2, y + 1, color); }
+    /** Rounded rect with smooth corners and optional 1px border (specular on top). */
+    void box(float x, float y, float w, float h, float r, int fill, int edge) {
+        if (!border) edge = 0;
+        if (w <= 0 || h <= 0 || (fill | edge) >>> 24 == 0) return;
+        int side = faded(edge), top = edge != 0 && Theme.liquid() ? faded(Theme.specular()) : side;
+        g.guiRenderState.addGuiElement(GlassShape.pane(new Matrix3x2f(g.pose()), guiScale(), x, y, w, h, rounded(r), 1,
+            faded(fill), side, top, scissor()));
+    }
 
-    /** Rounded rect with anti-aliased corners and optional 1px border (specular on top). */
-    void box(float x, float y, float w, float h, float r, int fill, int edge) { box(x, y, w, h, r, fill, edge, 2); }
+    /** A circle that is not filled. */
+    void ring(float cx, float cy, float radius, float thick, int color) {
+        int c = faded(color);
+        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.pane(new Matrix3x2f(g.pose()), guiScale(), cx - radius, cy - radius,
+            2 * radius, 2 * radius, radius, thick, c & 0xFFFFFF, c, c, scissor()));
+    }
 
-    /** res = corner steps per unit. The border is 1px either way; 1 needs about half the rectangles of 2. */
-    void box(float x, float y, float w, float h, float r, int fill, int edge, int res) {
-        g.pose().pushMatrix();
-        g.pose().scale(1f / res, 1f / res);
-        int left = Math.round(x * res), top = Math.round(y * res), wide = Math.round(w * res), high = Math.round(h * res);
-        if (wide <= 0 || high <= 0) { g.pose().popMatrix(); return; }
-        int radius = Math.min(Math.round(r * res * Config.data.cornerRounding / 12), Math.min(wide, high) / 2);
-        int straight = Math.max(radius, res);
-        for (int row = 0; row < high; row++) {
-            if (row == straight && high - straight > row) {
-                int y1 = top + row, y2 = top + high - straight;
-                if (edge == 0) fill(left, y1, left + wide, y2, fill);
-                else {
-                    fill(left, y1, left + res, y2, edge);
-                    fill(left + res, y1, left + wide - res, y2, fill);
-                    fill(left + wide - res, y1, left + wide, y2, edge);
-                }
-                row = high - straight - 1;
-                continue;
-            }
-            float d = row < radius ? radius - row - 0.5f : row >= high - radius ? row - (high - radius) + 0.5f : 0;
-            float in = d > 0 ? radius - (float) Math.sqrt(radius * radius - d * d) : 0;
-            int i = (int) Math.ceil(in), l = left + i, rt = left + wide - i, yy = top + row;
-            boolean cap = row < res || row >= high - res;
-            int ec = edge == 0 ? fill : row < res && Theme.liquid() ? Theme.specular() : edge;
-            if (i > in) {
-                int aa = Theme.alpha(ec, i - in);
-                span(l - 1, yy, l, aa);
-                span(rt, yy, rt + 1, aa);
-            }
-            if (cap) span(l, yy, rt, ec);
-            else if (edge != 0) {
-                int t = d > 0 ? res + 1 : res;
-                span(l, yy, l + t, edge);
-                span(l + t, yy, rt - t, fill);
-                span(rt - t, yy, rt, edge);
-            } else span(l, yy, rt, fill);
-        }
-        g.pose().popMatrix();
+    void stroke(float x0, float y0, float x1, float y1, float width, int color) {
+        int c = faded(color);
+        if (c >>> 24 != 0 && (x0 != x1 || y0 != y1))
+            g.guiRenderState.addGuiElement(GlassShape.line(new Matrix3x2f(g.pose()), x0, y0, x1, y1, width, c, scissor()));
     }
 
     void glow(float x, float y, float w, float h, float r, int color, int layers) {
-        if (!Theme.liquid()) return;
-        for (int i = 1; i <= layers; i++) box(x - i * 2, y - i * 2, w + i * 4, h + i * 4, r + i, Theme.alpha(color, 0.035f), 0);
+        int c = faded(color);
+        if (!Theme.liquid() || c >>> 24 == 0) return;
+        g.guiRenderState.addGuiElement(GlassShape.glow(new Matrix3x2f(g.pose()), x, y, w, h, rounded(r), 2 * layers + 1, layers, c, scissor()));
     }
 
-    /** Soft ambient light: stacked translucent circles. */
+    /** Soft ambient light. */
     void orb(float cx, float cy, float radius, int color) {
-        if (!Theme.liquid()) return;
-        for (int layer = 1; layer <= 8; layer++) {
-            float r = radius * layer / 8;
-            for (float dy = -r; dy < r; dy += 4) {
-                float mid = dy + 2, half = (float) Math.sqrt(Math.max(0, r * r - mid * mid));
-                fill(Math.round(cx - half), Math.round(cy + dy), Math.round(cx + half),
-                    Math.round(cy + dy + 4), Theme.alpha(color, 0.035f));
-            }
+        int c = faded(color);
+        if (!Theme.liquid() || c >>> 24 == 0) return;
+        g.guiRenderState.addGuiElement(GlassShape.orb(new Matrix3x2f(g.pose()), cx, cy, radius, c, scissor()));
+    }
+
+    /** A small picture out of rectangles: left, top, right and bottom of each. */
+    void cells(float x, float y, float size, byte[] cells, int color) {
+        int c = faded(color);
+        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.cells(new Matrix3x2f(g.pose()).translate(x, y).scale(size), cells, c, scissor()));
+    }
+
+    void vignette(float w, float h, float depth, int color) {
+        int c = faded(color);
+        if (c >>> 24 != 0) g.guiRenderState.addGuiElement(GlassShape.vignette(new Matrix3x2f(g.pose()), w, h, depth, c));
+    }
+
+    // ---- text ----
+    /** What the font made of a string. Building that every frame was most of the menu's garbage. */
+    private static final class Written {
+        final FormattedCharSequence shape;
+        final int width;
+        /** The last time it had to be cut. */
+        float cutPx, cutMax;
+        String cut;
+
+        Written(String s) {
+            shape = Component.literal(s).withStyle(FONT).getVisualOrderText();
+            width = Minecraft.getInstance().font.width(shape);
         }
     }
 
-    private Component ui(String s) { return Component.literal(s).withStyle(FONT); }
+    private static final int MOST_WRITTEN = 1500;
+    private static final HashMap<String, Written> WRITTEN = new HashMap<>();
 
-    float textWidth(String s, float px) { return Minecraft.getInstance().font.width(ui(s)) * px * Config.data.fontSize / 176f; }
+    private static Written written(String s) {
+        Written w = WRITTEN.get(s);
+        if (w != null) return w;
+        // Numbers that change all the time would pile up.
+        if (WRITTEN.size() >= MOST_WRITTEN) WRITTEN.clear();
+        WRITTEN.put(s, w = new Written(s));
+        return w;
+    }
+
+    /** The font may be another one after a resource reload. */
+    static void forget() { WRITTEN.clear(); }
+
+    float textWidth(String s, float px) { return written(s).width * px * Config.data.fontSize / 176f; }
 
     /** px = font size; cy = vertical centre. */
     void text(String s, float x, float cy, float px, int color) {
-        int c = alpha < 1 ? Theme.alpha(color, alpha) : color;
-        if (c >>> 24 == 0) return;
+        int c = faded(color);
+        if (c >>> 24 == 0 || s.isEmpty()) return;
         float k = px * Config.data.fontSize / 176f;
         g.pose().pushMatrix();
         g.pose().translate(x, cy - 4.5f * k);
         g.pose().scale(k, k);
-        g.text(Minecraft.getInstance().font, ui(s), 0, 0, c, false);
+        g.text(Minecraft.getInstance().font, written(s).shape, 0, 0, c, false);
         g.pose().popMatrix();
     }
 
@@ -119,14 +148,26 @@ final class Glass {
         text(s, cx - textWidth(s, px) / 2, cy, px, color);
     }
 
+    /** The same as textWidth, for what is only tried out. */
+    private static float measured(String s, float px) {
+        return Minecraft.getInstance().font.width(Component.literal(s).withStyle(FONT)) * px * Config.data.fontSize / 176f;
+    }
+
     /** Left-aligned text, shrunk to fit max, cut with an ellipsis if still too long. */
     void line(String s, float x, float cy, float px, int color, float max) {
         float width = textWidth(s, px), size = width > max ? Math.max(px * 0.8f, px * max / width) : px;
         // A shrunk text is as wide as max, give or take the rounding of its glyphs.
         if (textWidth(s, size) > max + 1) {
-            int end = s.length();
-            while (end > 0 && textWidth(s.substring(0, end) + "…", size) > max + 1) end--;
-            s = s.substring(0, end) + "…";
+            Written w = written(s);
+            float drawn = size * Config.data.fontSize;
+            if (w.cut == null || w.cutPx != drawn || w.cutMax != max) {
+                int end = s.length();
+                while (end > 0 && measured(s.substring(0, end) + "…", size) > max + 1) end--;
+                w.cut = s.substring(0, end) + "…";
+                w.cutPx = drawn;
+                w.cutMax = max;
+            }
+            s = w.cut;
         }
         text(s, x, cy, size, color);
     }

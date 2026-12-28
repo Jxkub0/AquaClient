@@ -99,7 +99,7 @@ final class Keystrokes extends HudVisual {
     /** Clicks within the last second. */
     private static int rate(List<Long> clicks, boolean pressed, long now) {
         if (pressed) clicks.add(now);
-        clicks.removeIf(t -> now - t > 1_000_000_000L);
+        while (!clicks.isEmpty() && now - clicks.getFirst() > 1_000_000_000L) clicks.removeFirst();
         return clicks.size();
     }
 
@@ -144,7 +144,7 @@ final class InventoryView extends HudVisual {
         panel(p, x, y, w, h, 12);
         for (int i = 0; i < 27; i++) {
             float sx = x + PAD + i % 9 * SLOT, sy = y + PAD + i / 9 * SLOT;
-            if (slots.get()) p.box(sx + 1, sy + 1, SLOT - 2, SLOT - 2, 4, Theme.pill(), 0, 1);
+            if (slots.get()) p.box(sx + 1, sy + 1, SLOT - 2, SLOT - 2, 4, Theme.pill(), 0);
             ItemStack stack = mc.player == null ? ItemStack.EMPTY : mc.player.getInventory().getItem(Inventory.getSelectionSize() + i);
             if (!stack.isEmpty()) item(p, stack, sx + 2, sy + 2, SLOT - 4, true);
         }
@@ -158,6 +158,8 @@ final class TotemCounter extends HudVisual {
     private final Setting<Boolean> hideZero = flag("hide-without-totems", "Hide it while you have none.", false);
 
     TotemCounter() { super("totem-counter", "Counts the totems of undying you carry."); }
+
+    private ItemStack totem;
 
     private int count() {
         if (mc.player == null) return 0;
@@ -175,7 +177,8 @@ final class TotemCounter extends HudVisual {
     @Override void draw(Glass p, float x, float y, float w, float h) {
         int n = count();
         panel(p, x, y, w, h, h / 2);
-        item(p, new ItemStack(Items.TOTEM_OF_UNDYING), x + 12, y + 5, 18, false);
+        if (totem == null) totem = new ItemStack(Items.TOTEM_OF_UNDYING);
+        item(p, totem, x + 12, y + 5, 18, false);
         HudOverlay.text(p, String.valueOf(n), x + 37, y + h / 2, 15, warn.get() && n <= 1 ? Theme.WARN : Theme.text());
     }
 }
@@ -189,7 +192,22 @@ final class Direction extends HudVisual {
 
     Direction() { super("direction", "Shows where you are looking."); }
 
+    /** The last text and what it was made of: it is asked for twice a frame and changes far less often. */
+    private String said = "";
+    private int saidFor = Integer.MIN_VALUE;
+
     private String text() {
+        boolean known = mc.player != null;
+        int made = !known ? -1 : Math.round(net.minecraft.util.Mth.wrapDegrees(mc.gameRenderer.mainCamera().yRot()) * 10) * 2003
+            + Math.round(mc.gameRenderer.mainCamera().xRot() * 10) * 4 + (axis.get() ? 1 : 0) + (angles.get() ? 2 : 0);
+        if (made != saidFor) {
+            saidFor = made;
+            said = compose();
+        }
+        return said;
+    }
+
+    private String compose() {
         float yaw = 0, pitch = 0;
         String ahead = "+Z";
         if (mc.player != null) {
@@ -224,7 +242,16 @@ final class Hotkeys extends HudVisual {
 
     Hotkeys() { super("hotkeys", "Lists the modules that have a keybind."); }
 
+    private List<Bind> known = List.of();
+    private long knownAt = -1;
+
     private List<Bind> binds() {
+        if (knownAt == HudOverlay.stamp()) return known;
+        knownAt = HudOverlay.stamp();
+        return known = collect();
+    }
+
+    private List<Bind> collect() {
         List<Bind> out = new ArrayList<>();
         for (Module m : Modules.get().getAll())
             if (m.keybind.isSet() && (m.isActive() || !activeOnly.get())) out.add(new Bind(m.title, m.keybind.toString(), m.isActive()));

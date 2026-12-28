@@ -9,6 +9,7 @@
  */
 package dev.aqua.n55.character;
 
+import dev.aqua.n55.Fallback;
 import dev.aqua.n55.character.designs.Fox;
 import dev.aqua.n55.character.designs.Frog;
 import dev.aqua.n55.character.designs.Knight;
@@ -44,6 +45,7 @@ public final class CharacterLibrary {
     private static String currentKey;
     private static CompletableFuture<CharacterModel> current;
     private static CharacterModel ready;
+    private static int failedIn;
     private static final Set<String> failed = new HashSet<>();
 
     private CharacterLibrary() {
@@ -113,6 +115,11 @@ public final class CharacterLibrary {
     }
 
     public static CharacterModel get(CharacterDesign design, CharacterDesign.Detail detail, Consumer<String> onStart, Consumer<String> onDone) {
+        // New resources, new luck.
+        if (failedIn != Fallback.generation()) {
+            failedIn = Fallback.generation();
+            failed.clear();
+        }
         String key = design.name() + "|" + (design.usesDetail() ? detail.name() : "");
         if (!key.equals(currentKey)) {
             if (failed.contains(key)) {
@@ -157,6 +164,14 @@ public final class CharacterLibrary {
         } else {
             return null;
         }
+    }
+
+    /** The one in use could not be drawn: it is not tried again before the next resource reload. */
+    public static void fail(CharacterModel model, RuntimeException why) {
+        if (model != ready || currentKey == null) return;
+        failed.add(currentKey);
+        forget();
+        Fallback.report("The character " + model.name() + " can't be shown", "showing your own skin", why);
     }
 
     public static void forget() {

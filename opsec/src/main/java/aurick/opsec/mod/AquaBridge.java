@@ -18,7 +18,7 @@ import java.util.function.Function;
  * <p>Added for the Aqua Client port. Settings go by their name in opsec.json; modes are given as text.</p>
  */
 public final class AquaBridge {
-    private static volatile boolean toastsMuted;
+    private static volatile boolean toastsMuted, alertsMuted;
 
     private AquaBridge() {}
 
@@ -29,10 +29,14 @@ public final class AquaBridge {
         share.put("opsec:managed_by", (Function<String, String>) AquaBridge::managedBy);
         share.put("opsec:screen", (Function<Screen, Screen>) OpsecConfigScreen::new);
         share.put("opsec:mute_toasts", (Consumer<Boolean>) muted -> toastsMuted = muted);
+        share.put("opsec:mute_alerts", (Consumer<Boolean>) muted -> alertsMuted = muted);
     }
 
     /** True while the other mod keeps the screen clear. Not saved, and the setting itself stays as it is. */
     public static boolean toastsMuted() { return toastsMuted; }
+
+    /** The same for the messages in chat. */
+    public static boolean alertsMuted() { return alertsMuted; }
 
     /** Null for a name OpSec does not know. */
     private static Object get(String name) {

@@ -11,8 +11,12 @@ import dev.aqua.n55.Nova;
 import dev.aqua.n55.WorldOverlay;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.player.PlayerUtils;
@@ -23,19 +27,57 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /** The in-game glass widgets. Coordinates are in the same units as the menus, over the whole window. */
 final class HudOverlay {
-    enum Widget {
-        WATERMARK("Watermark"), MODULES("Active Modules"), INFO("Info Pill"),
-        KEYSTROKES("Keystrokes", Keystrokes.class), INVENTORY("Inventory", InventoryView.class),
-        TOTEMS("Totem Counter", TotemCounter.class), DIRECTION("Direction", Direction.class), HOTKEYS("Hotkeys", Hotkeys.class), MUSIC("Music & Lyrics", MusicHud.class);
-
-        final String label;
+    /** Anything the HUD editor can move and restyle. */
+    interface Item {
+        String label();
+        Config.HudWidget config();
+        boolean on();
+        void flip();
 
         /** Set for the widgets that are visuals: those are on while their module is. */
+        default HudVisual visual() { return null; }
+
+        default float scale() { return visual() == null ? config().scale : visual().scale.get().floatValue(); }
+        default float opacity() { return visual() == null ? config().opacity : visual().opacity.get().floatValue(); }
+
+        default void scale(float k) {
+            k = Math.clamp(Math.round(k * 100) / 100f, 0.5f, 2);
+            if (visual() == null) config().scale = k;
+            else visual().scale.set((double) k);
+        }
+
+        default void opacity(float a) {
+            a = Math.clamp(Math.round(a * 100) / 100f, 0.1f, 1);
+            if (visual() == null) config().opacity = a;
+            else visual().opacity.set((double) a);
+        }
+
+        default void resetStyle() {
+            config().resetStyle();
+            scale(1);
+            opacity(1);
+        }
+
+        /** Whether its rows can be lined up on a side; anything else is moved to that side instead. */
+        default boolean rows() { return this == Widget.MODULES || this == Widget.TOASTS; }
+    }
+
+    enum Widget implements Item {
+        WATERMARK("Watermark"), MODULES("Active Modules"), INFO("Info Pill"),
+        KEYSTROKES("Keystrokes", Keystrokes.class), INVENTORY("Inventory", InventoryView.class),
+        TOTEMS("Totem Counter", TotemCounter.class), DIRECTION("Direction", Direction.class), HOTKEYS("Hotkeys", Hotkeys.class),
+        MUSIC("Music & Lyrics", MusicHud.class), TOASTS("Notifications"), COORDINATES("Coordinates");
+
+        private final String label;
         private final Class<? extends HudVisual> type;
 
         Widget(String label) { this(label, null); }
@@ -45,16 +87,22 @@ final class HudOverlay {
             this.type = type;
         }
 
-        HudVisual visual() { return type == null ? null : Modules.get().get(type); }
+        @Override public String label() { return label; }
+        @Override public HudVisual visual() { return type == null ? null : Modules.get().get(type); }
 
-        boolean on() { return type == null ? config().enabled : visual().isActive(); }
+        @Override public boolean on() {
+            return this == TOASTS ? Config.data.notifications : type == null ? config().enabled : visual().isActive();
+        }
 
-        void flip() {
-            if (type == null) config().enabled = !config().enabled;
+        @Override public void flip() {
+            if (this == TOASTS) {
+                Config.data.notifications = !Config.data.notifications;
+                if (!Config.data.notifications) Toasts.clear();
+            } else if (type == null) config().enabled = !config().enabled;
             else visual().toggle();
         }
 
-        Config.HudWidget config() {
+        @Override public Config.HudWidget config() {
             return switch (this) {
                 case WATERMARK -> Config.data.hud.watermark;
                 case MODULES -> Config.data.hud.modules;
@@ -65,43 +113,121 @@ final class HudOverlay {
                 case DIRECTION -> Config.data.hud.direction;
                 case HOTKEYS -> Config.data.hud.hotkeys;
                 case MUSIC -> Config.data.hud.music;
+                case TOASTS -> Config.data.hud.toasts;
+                case COORDINATES -> Config.data.hud.coordinates;
             };
         }
     }
 
-    private record Piece(String text, float width) {}
+    /** The pill of one module, see Config.Hud.pins. */
+    record Pin(Module module) implements Item {
+        @Override public String label() { return module.title; }
+        @Override public Config.HudWidget config() { return Config.data.hud.pins.getOrDefault(module.name, GONE); }
+        @Override public boolean on() { return config().enabled; }
+        @Override public void flip() { config().enabled = !config().enabled; }
+    }
+
+    private static final Config.HudWidget GONE = new Config.HudWidget(0, 0, false);
+
+    /** tint: the color of the client a module belongs to, or 0. */
+    private record Piece(String text, float width, int tint, String letter) {}
 
     /** One frame of a widget: what it shows and where it goes. */
-    record Layout(Widget widget, List<Piece> pieces, float x, float y, float w, float h) {}
+    record Layout(Item widget, List<Piece> pieces, float x, float y, float w, float h) {}
 
-    private static final float PILL = 28, ROW = 20, GAP = 3, PAD = 14, SPACE = 5, DIVIDER = 21;
+    /** What a widget says changes with the game's ticks, so it is only put together that often. */
+    private static final class Saying {
+        long at = -1;
+        float font;
+        boolean preview;
+        List<Piece> pieces;
+    }
+
+    private static final float PILL = 28, ROW = 20, GAP = 3, PAD = 14, SPACE = 5, DIVIDER = 21, LINE = 17;
     private static final Glass GLASS = new Glass();
+    private static final Map<Item, Saying> SAYINGS = new HashMap<>();
+    private static List<Item> items = List.of(Widget.values());
+    private static Set<String> pinned = Set.of();
+    private static long stamp;
+    private static float shown = 1;
+    private static long last = System.nanoTime();
 
     private HudOverlay() {}
 
     static void register() {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
             Identifier.fromNamespaceAndPath("aquaclient", "hud"), HudOverlay::extract);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS,
+            Identifier.fromNamespaceAndPath("aquaclient", "vignette"), (graphics, delta) -> Vignette.draw(graphics));
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR,
+            vanilla -> (graphics, delta) -> { if (!Crosshair.replaced(graphics)) vanilla.extractRenderState(graphics, delta); });
+        for (Identifier element : List.of(VanillaHudElements.CHAT, VanillaHudElements.SCOREBOARD))
+            HudElementRegistry.replaceElement(element,
+                vanilla -> (graphics, delta) -> { if (!Config.data.safeStream) vanilla.extractRenderState(graphics, delta); });
+    }
+
+    static long stamp() { return stamp; }
+
+    static void tick() {
+        stamp++;
+        if (Modules.get() == null || pinned.equals(Config.data.hud.pins.keySet())) return;
+        pinned = new HashSet<>(Config.data.hud.pins.keySet());
+        List<Item> all = new ArrayList<>(List.of(Widget.values()));
+        // A pinned module may belong to an addon that is not installed right now.
+        for (String name : Config.data.hud.pins.keySet()) if (Modules.get().get(name) != null) all.add(new Pin(Modules.get().get(name)));
+        SAYINGS.keySet().retainAll(all);
+        items = all;
+    }
+
+    static List<Item> items() { return items; }
+
+    static boolean pinned(Module m) { return Config.data.hud.pins.containsKey(m.name); }
+
+    static void pin(Module m) {
+        boolean gone = Config.data.hud.pins.remove(m.name) != null;
+        if (!gone) Config.data.hud.pin(m.name);
+        Toasts.push("pin", m.title + (gone ? " unpinned" : " pinned to the HUD"), Toasts.Kind.INFO);
+        Config.save();
+    }
+
+    private static float visible(Config.Aware aware) {
+        return switch (aware) {
+            case SHOW -> 1;
+            case DIM -> 0.35f;
+            case HIDE -> 0;
+        };
     }
 
     private static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         Screen screen = mc.gui.screen();
-        // Chat leaves the game visible; every other screen hides the HUD. The editor draws its own copy.
-        if (screen != null && !(screen instanceof ChatScreen)) return;
-        if (mc.player == null || mc.gui.hud.isHidden() || mc.debugEntries.isOverlayVisible()) return;
-        drawTags(graphics);
-        Toasts.draw(graphics, false);
-        if (Panic.hudHidden()) return;
+        if (mc.player == null || mc.gui.hud.isHidden()) return;
+        // Chat and chests leave the game visible; every other screen hides the HUD. The editor draws its own copy.
+        boolean container = screen instanceof AbstractContainerScreen<?>, chat = screen instanceof ChatScreen;
+        if (screen != null && !chat && !container) {
+            shown = 0;
+            return;
+        }
+        Config.Hud hud = Config.data.hud;
+        boolean debug = mc.debugEntries.isOverlayVisible();
+        float wanted = Math.min(debug ? visible(hud.withDebug) : 1, chat ? visible(hud.withChat) : container ? visible(hud.withContainers) : 1);
+        long now = System.nanoTime();
+        shown = Glass.ease(shown, wanted, Math.min(100, (now - last) / 1e6f));
+        last = now;
+        if (!debug && !container) drawTags(graphics);
+        if (!debug) Toasts.draw(graphics, false);
+        if (Panic.hudHidden() || shown <= 0.01f) return;
 
         float width = graphics.guiWidth(), height = graphics.guiHeight();
         float scale = Math.min(width / 1288f, height / 724f);
         GLASS.g = graphics;
+        GLASS.alpha = shown;
         graphics.pose().pushMatrix();
         graphics.pose().scale(scale, scale);
-        for (Widget w : Widget.values())
-            if (w.on()) draw(GLASS, layout(GLASS, w, width / scale, height / scale, false));
+        for (Item item : items)
+            if (item != Widget.TOASTS && item.on()) draw(GLASS, layout(GLASS, item, width / scale, height / scale, false));
         graphics.pose().popMatrix();
+        GLASS.alpha = 1;
     }
 
     /** Names of things in the world, over the point they belong to. */
@@ -149,32 +275,54 @@ final class HudOverlay {
 
     // ---- layout ----
     /** preview: the editor needs something to grab even when no module is active. */
-    static Layout layout(Glass p, Widget widget, float screenW, float screenH, boolean preview) {
+    static Layout layout(Glass p, Item widget, float screenW, float screenH, boolean preview) {
         HudVisual visual = widget.visual();
+        float k = widget.scale();
+        Config.HudWidget at = widget.config();
         if (visual != null) {
-            float k = visual.scale.get().floatValue(), w = visual.width(p, preview) * k, h = visual.height(preview) * k;
-            Config.HudWidget at = widget.config();
+            float w = visual.width(p, preview) * k, h = visual.height(preview) * k;
             return new Layout(widget, List.of(), at.x * Math.max(0, screenW - w), at.y * Math.max(0, screenH - h), w, h);
         }
-        List<Piece> pieces = switch (widget) {
-            case WATERMARK -> watermark(p);
-            case MODULES -> modules(p, (int) ((screenH + GAP) / (ROW + GAP)), preview);
-            default -> info(p);
-        };
+        if (widget == Widget.TOASTS) {
+            float w = Toasts.WIDTH * k, h = Toasts.SAMPLE * k;
+            return new Layout(widget, List.of(), at.x * (screenW - w), at.y * (screenH - h), w, h);
+        }
+        List<Piece> pieces = pieces(p, widget, (int) ((screenH / k + GAP) / (ROW + GAP)), preview);
         float w = 0, h = PILL;
         if (widget == Widget.MODULES) {
             for (Piece piece : pieces) w = Math.max(w, piece.width + 2 * PAD - 8);
             h = Math.max(0, pieces.size() * (ROW + GAP) - GAP);
+        } else if (widget == Widget.COORDINATES) {
+            for (Piece piece : pieces) w = Math.max(w, piece.width);
+            w += 2 * PAD;
+            h = pieces.size() * LINE + 12;
         } else {
             for (Piece piece : pieces) w += piece.width;
             w += 2 * PAD;
             if (widget == Widget.INFO) w += pieces.size() / 2 * SPACE + (pieces.size() / 2 - 1) * DIVIDER;
+            if (widget instanceof Pin) w += 20;
         }
-        Config.HudWidget at = widget.config();
+        w *= k;
+        h *= k;
         return new Layout(widget, pieces, at.x * Math.max(0, screenW - w), at.y * Math.max(0, screenH - h), w, h);
     }
 
-    private static Piece piece(Glass p, String text, float px) { return new Piece(text, p.textWidth(text, px)); }
+    private static List<Piece> pieces(Glass p, Item widget, int maxRows, boolean preview) {
+        Saying saying = SAYINGS.computeIfAbsent(widget, k -> new Saying());
+        if (saying.at == stamp && saying.font == Config.data.fontSize && saying.preview == preview) return saying.pieces;
+        saying.at = stamp;
+        saying.font = Config.data.fontSize;
+        saying.preview = preview;
+        return saying.pieces = widget instanceof Pin pin ? List.of(piece(p, pin.module.title, 13), piece(p, pin.module.isActive() ? "  ON" : "  OFF", 11))
+            : switch ((Widget) widget) {
+                case WATERMARK -> watermark(p);
+                case MODULES -> modules(p, maxRows, preview);
+                case COORDINATES -> coordinates(p);
+                default -> info(p);
+            };
+    }
+
+    private static Piece piece(Glass p, String text, float px) { return new Piece(text, p.textWidth(text, px), 0, null); }
 
     private static List<Piece> watermark(Glass p) {
         return List.of(piece(p, "Aqua Client", 14), piece(p, " • " + Config.user() + " • " + AddonStore.GAME, 14));
@@ -182,8 +330,8 @@ final class HudOverlay {
 
     private static List<Piece> modules(Glass p, int maxRows, boolean preview) {
         List<Piece> rows = new ArrayList<>();
-        for (Module m : Modules.get().getActive()) if (!(m instanceof HudVisual)) rows.add(piece(p, m.title, 13));
-        if (rows.isEmpty() && preview) rows.add(piece(p, "Active Modules", 13));
+        for (Module m : Modules.get().getActive()) if (!(m instanceof HudVisual)) rows.add(row(p, m.title, clientOf(m)));
+        if (rows.isEmpty() && preview) rows.addAll(List.of(row(p, "Meteor Module", 'M'), row(p, "Yart Visual", 'Y'), row(p, "Aqua Visual", 'A')));
         rows.sort(Comparator.comparingDouble(Piece::width).reversed().thenComparing(Piece::text));
         if (rows.size() <= maxRows) return rows;
         int shown = Math.max(0, maxRows - 1);
@@ -192,12 +340,30 @@ final class HudOverlay {
         return cut;
     }
 
+    /** M, Y or A: Meteor (and its addons), Yart or our own. */
+    static char clientOf(Module m) { return m instanceof Nova ? 'Y' : m instanceof Visual ? 'A' : 'M'; }
+
+    static int clientColor(char client) {
+        Config.Hud hud = Config.data.hud;
+        return 0xFF000000 | (client == 'Y' ? hud.yartColor : client == 'A' ? hud.aquaColor : hud.meteorColor);
+    }
+
+    private static Piece row(Glass p, String title, char client) {
+        float extra = switch (Config.data.hud.clientMark) {
+            case BAR -> 6;
+            case BADGE -> 19;
+            default -> 0;
+        };
+        return new Piece(title, p.textWidth(title, 13) + extra, clientColor(client), String.valueOf(client));
+    }
+
     /** Alternating label and value. */
     private static List<Piece> info(Glass p) {
         Minecraft mc = Minecraft.getInstance();
         String xyz = "–", ping = "–";
         if (mc.player != null) {
-            xyz = String.format(Locale.ROOT, "%.1f / %.1f / %.1f", mc.player.getX(), mc.player.getY(), mc.player.getZ());
+            xyz = Config.data.safeStream ? "hidden"
+                : String.format(Locale.ROOT, "%.1f / %.1f / %.1f", mc.player.getX(), mc.player.getY(), mc.player.getZ());
             ping = PlayerUtils.getPing() + " ms";
         }
         return List.of(piece(p, "FPS", 14), piece(p, String.valueOf(mc.getFps()), 14),
@@ -205,30 +371,82 @@ final class HudOverlay {
             piece(p, "XYZ", 14), piece(p, xyz, 14));
     }
 
+    /** Where you are and where that is on the other side of a portal. */
+    private static List<Piece> coordinates(Glass p) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return List.of(piece(p, "XYZ  –", 14), piece(p, "Nether  –", 12));
+        BlockPos at = mc.player.blockPosition();
+        var facing = mc.player.getDirection();
+        String name = facing.getName(), ahead = Character.toUpperCase(name.charAt(0)) + name.substring(1) + " ("
+            + (facing.getAxisDirection().getStep() > 0 ? "+" : "-") + (facing.getAxis() == net.minecraft.core.Direction.Axis.X ? "X)" : "Z)");
+        String biome = mc.level.getBiome(at).unwrapKey()
+            .map(key -> I18n.get("biome." + key.identifier().getNamespace() + "." + key.identifier().getPath())).orElse("Unknown");
+        if (Config.data.safeStream) return List.of(piece(p, "XYZ  hidden", 14), piece(p, biome, 12));
+        boolean nether = mc.level.dimension() == Level.NETHER;
+        String here = at.getX() + " / " + at.getY() + " / " + at.getZ(), there = "";
+        if (nether) there = "Overworld  " + at.getX() * 8 + " / " + at.getZ() * 8 + "  •  ";
+        else if (mc.level.dimension() == Level.OVERWORLD)
+            there = "Nether  " + Math.floorDiv(at.getX(), 8) + " / " + Math.floorDiv(at.getZ(), 8) + "  •  ";
+        return List.of(piece(p, "XYZ  " + here + "  •  " + ahead, 14), piece(p, there + biome, 12));
+    }
+
     // ---- drawing ----
     static void draw(Glass p, Layout l) {
-        HudVisual visual = l.widget.visual();
-        if (visual != null) {
-            if (l.h > 0) draw(p, l, visual);
-            return;
-        }
-        if (l.pieces.isEmpty()) return;
-        if (l.widget == Widget.MODULES) {
-            drawModules(p, l);
-            return;
-        }
+        if (l.h <= 0 || l.widget.visual() == null && l.widget != Widget.TOASTS && l.pieces.isEmpty()) return;
+        Config.HudWidget style = l.widget.config();
+        float k = l.widget.scale(), alpha = p.alpha;
+        p.alpha = alpha * l.widget.opacity();
+        p.corner = style.corner;
+        p.border = style.border;
+        p.g.pose().pushMatrix();
+        p.g.pose().translate(l.x, l.y);
+        p.g.pose().scale(k, k);
+        float w = l.w / k, h = l.h / k;
+        if (l.widget.visual() != null) l.widget.visual().draw(p, 0, 0, w, h);
+        else if (l.widget == Widget.TOASTS) Toasts.sample(p, w);
+        else if (l.widget == Widget.MODULES) drawModules(p, l.pieces, w, h, side(style));
+        else drawPill(p, l.widget, l.pieces, w, h);
+        p.g.pose().popMatrix();
+        p.alpha = alpha;
+        p.corner = -1;
+        p.border = true;
+    }
+
+    /** Which side of their box rows hug, 0..1: by default that of the screen the box is on. */
+    static float side(Config.HudWidget style) {
+        return switch (style.align) {
+            case AUTO -> style.x;
+            case LEFT -> 0;
+            case CENTER -> 0.5f;
+            case RIGHT -> 1;
+        };
+    }
+
+    private static void drawPill(Glass p, Item widget, List<Piece> pieces, float w, float h) {
         p.g.nextStratum();
-        float cy = l.y + l.h / 2;
-        p.orb(l.x + 24, cy, 26, Theme.orbA());
-        p.orb(l.x + l.w - 24, cy, 26, Theme.orbB());
-        p.glow(l.x, l.y, l.w, l.h, l.h / 2, Theme.accent(), 2);
-        p.box(l.x, l.y, l.w, l.h, l.h / 2, Theme.frost(), Theme.edge());
-        float x = l.x + PAD;
-        for (int i = 0; i < l.pieces.size(); i++) {
-            Piece piece = l.pieces.get(i);
-            boolean info = l.widget == Widget.INFO, label = i % 2 == 0;
+        float cy = h / 2, x = PAD;
+        boolean pin = widget instanceof Pin, on = pin && ((Pin) widget).module.isActive(), rows = widget == Widget.COORDINATES;
+        p.orb(24, cy, 26, Theme.orbA());
+        p.orb(w - 24, cy, 26, Theme.orbB());
+        p.glow(0, 0, w, h, rows ? 12 : h / 2, Theme.accent(), 2);
+        p.box(0, 0, w, h, rows ? 12 : h / 2, Theme.frost(), Theme.edge());
+        if (rows) {
+            for (int i = 0; i < pieces.size(); i++)
+                text(p, pieces.get(i).text, x, 6 + LINE * (i + 0.5f), i == 0 ? 14 : 12, i == 0 ? Theme.text() : Theme.alpha(Theme.text(), 0.8f));
+            return;
+        }
+        if (pin) {
+            if (on) p.glow(x, cy - 4, 8, 8, 4, Theme.accent(), 2);
+            p.box(x, cy - 4, 8, 8, 4, on ? Theme.accent() : Theme.alpha(Theme.text(), 0.3f), 0);
+            text(p, pieces.get(0).text, x + 20, cy, 13, on ? Theme.text() : Theme.dim());
+            text(p, pieces.get(1).text, x + 20 + pieces.get(0).width, cy, 11, on ? Theme.accent() : Theme.faint());
+            return;
+        }
+        for (int i = 0; i < pieces.size(); i++) {
+            Piece piece = pieces.get(i);
+            boolean info = widget == Widget.INFO, label = i % 2 == 0;
             if (info && label && i > 0) {
-                p.box(x + DIVIDER / 2, l.y + 7, 1, l.h - 14, 0, Theme.edge(), 0);
+                p.box(x + DIVIDER / 2, 7, 1, h - 14, 0, Theme.edge(), 0);
                 x += DIVIDER;
             }
             text(p, piece.text, x, cy, 14, label == info ? Theme.alpha(Theme.text(), 0.85f) : Theme.text());
@@ -236,30 +454,39 @@ final class HudOverlay {
         }
     }
 
-    private static void draw(Glass p, Layout l, HudVisual visual) {
-        float k = visual.scale.get().floatValue(), alpha = p.alpha;
-        p.alpha = alpha * visual.opacity.get().floatValue();
-        p.g.pose().pushMatrix();
-        p.g.pose().translate(l.x, l.y);
-        p.g.pose().scale(k, k);
-        visual.draw(p, 0, 0, l.w / k, l.h / k);
-        p.g.pose().popMatrix();
-        p.alpha = alpha;
-    }
-
-    /** Rows hug whichever side of the screen the list sits on. */
-    private static void drawModules(Glass p, Layout l) {
-        float side = l.widget.config().x;
+    private static void drawModules(Glass p, List<Piece> rows, float wide, float high, float side) {
         p.g.nextStratum();
-        p.orb(l.x + l.w * side, l.y + Math.min(30, l.h / 2), 44, Theme.orbA());
-        p.orb(l.x + l.w * side, l.y + l.h - Math.min(30, l.h / 2), 44, Theme.orbB());
-        float y = l.y;
-        for (Piece row : l.pieces) {
-            // A layer per row keeps the game's overlap checks short; res 1 halves the rectangles.
-            p.g.nextStratum();
-            float w = row.width + 2 * PAD - 8, x = l.x + (l.w - w) * side;
-            p.box(x, y, w, ROW, 9, Theme.frost(), Theme.edge(), 1);
-            text(p, row.text, x + PAD - 4, y + ROW / 2, 13, Theme.text());
+        p.orb(wide * side, Math.min(30, high / 2), 44, Theme.orbA());
+        p.orb(wide * side, high - Math.min(30, high / 2), 44, Theme.orbB());
+        Config.Mark mark = Config.data.hud.clientMark;
+        float y = 0;
+        // Glass, then marks, then words: three layers for the whole list instead of some for every row.
+        for (Piece row : rows) {
+            float w = row.width + 2 * PAD - 8, x = (wide - w) * side;
+            p.box(x, y, w, ROW, 9, Theme.frost(), Theme.edge());
+            y += ROW + GAP;
+        }
+        y = 0;
+        for (Piece row : rows) {
+            float w = row.width + 2 * PAD - 8, x = (wide - w) * side, at = x + PAD - 4;
+            int ink = Theme.text();
+            if (row.tint != 0)
+                switch (mark) {
+                    case BAR -> {
+                        // On the outer side, where the rows line up.
+                        float bar = side > 0.5f ? x + w - 8 : x + 5;
+                        p.box(bar, y + 4, 3, ROW - 8, 1.5f, Theme.alpha(row.tint, 0.95f), 0);
+                        if (side <= 0.5f) at += 6;
+                    }
+                    case BADGE -> {
+                        p.box(at, y + 4, 14, 12, 6, Theme.alpha(row.tint, 0.28f), Theme.alpha(row.tint, 0.85f));
+                        p.centered(row.letter, at + 7, y + ROW / 2, 9, Theme.WHITE);
+                        at += 19;
+                    }
+                    case TEXT -> ink = Theme.blend(row.tint, Theme.WHITE, 0.25f);
+                    case OFF -> {}
+                }
+            text(p, row.text, at, y + ROW / 2, 13, ink);
             y += ROW + GAP;
         }
     }

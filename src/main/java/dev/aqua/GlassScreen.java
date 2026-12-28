@@ -29,6 +29,8 @@ abstract class GlassScreen extends Screen {
     private final List<Hit> hits = new ArrayList<>();
     private Drag dragging;
     private float scale, ox, oy;
+    /** Where the part of the menu being drawn really is, see at(). */
+    private float partX, partY, partScale = 1;
     protected final Glass glass = new Glass();
     protected GuiGraphicsExtractor g;
     protected float mx, my;
@@ -45,6 +47,9 @@ abstract class GlassScreen extends Screen {
 
     protected abstract void draw();
 
+    /** Makes the canvas larger or smaller than the window. */
+    protected float zoom() { return 1; }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         g = graphics;
@@ -53,11 +58,12 @@ abstract class GlassScreen extends Screen {
         // Capped, so a hitch does not skip an animation.
         frameMs = Math.min(100, (now - last) / 1e6f);
         last = now;
-        opened = Math.clamp(opened + (closing ? -1 : 1) * frameMs * Config.data.animationSpeed / 180f, 0f, 1f);
+        opened = Glass.still() ? closing ? 0 : 1
+            : Math.clamp(opened + (closing ? -1 : 1) * frameMs * Config.data.animationSpeed / 180f, 0f, 1f);
         float left = 1 - opened, open = 1 - left * left * left;
         glass.alpha = open;
         // Growing the canvas itself keeps the mouse lined up with what is on screen.
-        scale = Math.min(width / 1288f, height / 724f) * (0.92f + 0.08f * open);
+        scale = Math.min(width / 1288f, height / 724f) * zoom() * (0.92f + 0.08f * open);
         ox = (width - 1288 * scale) / 2;
         oy = (height - 724 * scale) / 2;
         mx = (mouseX - ox) / scale;
@@ -72,6 +78,43 @@ abstract class GlassScreen extends Screen {
         glass.alpha = 1;
         Toasts.draw(graphics, true);
     }
+
+    /** Draws something laid out for another place: its x, y becomes toX, toY, and it grows by size. Clicks follow. */
+    protected void at(float x, float y, float toX, float toY, float size, Runnable drawing) {
+        float oldX = partX, oldY = partY, oldScale = partScale, oldMx = mx, oldMy = my;
+        float moveX = toX - x * size, moveY = toY - y * size;
+        partX += moveX * partScale;
+        partY += moveY * partScale;
+        partScale *= size;
+        mx = (mx - moveX) / size;
+        my = (my - moveY) / size;
+        g.pose().pushMatrix();
+        g.pose().translate(moveX, moveY);
+        g.pose().scale(size, size);
+        drawing.run();
+        g.pose().popMatrix();
+        partX = oldX;
+        partY = oldY;
+        partScale = oldScale;
+        mx = oldMx;
+        my = oldMy;
+    }
+
+    private void hit(float x, float y, float w, float h, Runnable left, Runnable right, Drag d) {
+        Drag to = d;
+        if (d != null && (partScale != 1 || partX != 0 || partY != 0)) {
+            float px = partX, py = partY, size = partScale;
+            to = (dx, dy) -> d.to((dx - px) / size, (dy - py) / size);
+        }
+        hits.add(new Hit(partX + x * partScale, partY + y * partScale, w * partScale, h * partScale, left, right, to));
+    }
+
+    /** Where a point of the part being drawn is on the whole canvas. */
+    protected float rootX(float x) { return partX + x * partScale; }
+    protected float rootY(float y) { return partY + y * partScale; }
+    protected float partScale() { return partScale; }
+
+    protected float frameMs() { return frameMs; }
 
     /** Call from the constructor to scale and fade in. */
     protected void animateOpen() { opened = 0; }
@@ -160,10 +203,10 @@ abstract class GlassScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     // ---- input ----
-    protected void click(float x, float y, float w, float h, Runnable left) { hits.add(new Hit(x, y, w, h, left, null, null)); }
-    protected void click(float x, float y, float w, float h, Runnable left, Runnable right) { hits.add(new Hit(x, y, w, h, left, right, null)); }
+    protected void click(float x, float y, float w, float h, Runnable left) { hit(x, y, w, h, left, null, null); }
+    protected void click(float x, float y, float w, float h, Runnable left, Runnable right) { hit(x, y, w, h, left, right, null); }
     protected void drag(float x, float y, float w, float h, Drag d) { drag(x, y, w, h, d, null); }
-    protected void drag(float x, float y, float w, float h, Drag d, Runnable right) { hits.add(new Hit(x, y, w, h, null, right, d)); }
+    protected void drag(float x, float y, float w, float h, Drag d, Runnable right) { hit(x, y, w, h, null, right, d); }
     /** Makes everything drawn so far unclickable (used under popups). */
     protected void blockBelow() { hits.clear(); }
     /** Draws something that is on its way out and must not react any more. */
@@ -184,7 +227,10 @@ abstract class GlassScreen extends Screen {
             else {
                 Runnable r = e.button() == InputConstants.MOUSE_BUTTON_LEFT ? h.left
                     : e.button() == InputConstants.MOUSE_BUTTON_RIGHT ? h.right : null;
-                if (r != null) r.run();
+                if (r != null) {
+                    UiSounds.click();
+                    r.run();
+                }
             }
             return true;
         }
@@ -207,7 +253,16 @@ abstract class GlassScreen extends Screen {
     // ---- drawing (shared with the HUD, see Glass) ----
     protected void box(float x, float y, float w, float h, float r, int fill, int edge) { glass.box(x, y, w, h, r, fill, edge); }
     protected void glow(float x, float y, float w, float h, float r, int color) { glass.glow(x, y, w, h, r, color, 5); }
-    protected void orb(float cx, float cy, float radius, int color) { glass.orb(cx, cy, radius, color); }
+    /** Drifts and breathes a little, unless told to keep still. */
+    protected void orb(float cx, float cy, float radius, int color) {
+        if (Config.data.animatedOrbs && !Config.data.reduceMotion) {
+            double t = System.currentTimeMillis() % 3_600_000 / 1000.0 + cx;
+            cx += (float) Math.sin(t * 0.45) * radius * 0.09f;
+            cy += (float) Math.cos(t * 0.36) * radius * 0.09f;
+            radius *= 1 + 0.05f * (float) Math.sin(t * 0.8);
+        }
+        glass.orb(cx, cy, radius, color);
+    }
     protected float textWidth(String s, float px) { return glass.textWidth(s, px); }
     protected void text(String s, float x, float cy, float px, int color) { glass.text(s, x, cy, px, color); }
     protected void centered(String s, float cx, float cy, float px, int color) { glass.centered(s, cx, cy, px, color); }
@@ -258,39 +313,97 @@ abstract class GlassScreen extends Screen {
         drag(x - 8, cy - 10, w + 16, 20, (px, py) -> set.accept(Math.clamp((px - x) / w, 0f, 1f)));
     }
 
+    /** A setting that is on or off, with a line about it. */
+    protected void option(String key, float x, float y, float w, String title, String hint, boolean on, Runnable flip) {
+        float f = sizeFactor(), h = 46, over = hover(key, x, y, w, h), room = w - 40 - 37 * f;
+        box(x, y, w, h, 12, Theme.blend(Theme.pill(), Theme.active(), over * 0.6f), Theme.blend(Theme.edge(), Theme.specular(), over * 0.5f));
+        line(title, x + 14, y + 15, 15, Theme.text(), room);
+        line(hint, x + 14, y + 33, 12, Theme.dim(), room);
+        toggle(key, x + w - 14 - 37 * f, y + h / 2 - 10 * f, on);
+        click(x, y, w, h, () -> {
+            flip.run();
+            Config.save();
+        });
+    }
+
+    /** A labelled slider on one line; shown is what it stands at. */
+    protected void tuner(float x, float cy, float w, String title, String shown, float value, Consumer<Float> set) {
+        float named = Math.min(150, w * 0.42f), says = 50;
+        label(title, x, cy, 14, Theme.text(), named - 10);
+        slider(x + named, cy, w - named - says - 14, Math.clamp(value, 0, 1), set);
+        line(shown, x + w - says, cy, 13, Theme.dim(), says);
+    }
+
     /** Branding sits on the world, so it stays white in every theme. */
-    protected void header(float y, float px, String name) {
+    protected void header(float y, float px, String name) { header(644, y, px, name); }
+
+    protected void header(float cx, float y, float px, String name) {
         float size = px * 16 / Config.data.fontSize;
-        float x = 644 - textWidth("Aqua Client", size) / 2;
+        float x = cx - textWidth("Aqua Client", size) / 2;
         if (Theme.liquid())
             for (int d = 1; d <= 3; d++)
                 for (int i = 0; i < 8; i++)
                     text("Aqua Client", x + (float) Math.cos(i * Math.PI / 4) * d * 1.5f,
                         y + (float) Math.sin(i * Math.PI / 4) * d * 1.5f, size, Theme.alpha(Theme.accent(), 0.05f));
-        for (float b = 0; b <= 1.5f; b += 0.75f) text("Aqua Client", x + b, y, size, Theme.WHITE);
-        centered(name + " • " + AddonStore.GAME, 644, y + px * 0.75f, 20, 0xCCFFFFFF);
+        for (float b = 0; b <= 1.5f; b += 0.75f) text("Aqua Client", x + b * px / 58, y, size, Theme.WHITE);
+        centered(name + " • " + AddonStore.GAME, cx, y + px * 0.75f, Math.max(13, Math.min(20, px * 0.35f)), 0xCCFFFFFF);
     }
 
-    private static final Map<String, String> ICONS = Map.of(
-        "Favorites", "....#....|...###...|#########|.#######.|..#####..|..##.##..|.##...##.",
-        "Combat", ".......##|......###|.....###.|#...###..|.#.###...|..###....|..##.....|.#..#....|#....#...",
-        "Movement", "..###....|..###....|..###....|..####...|..#######|.########|.########",
-        "Render", "..#####..|.##...##.|##..#..##|#..###..#|##..#..##|.##...##.|..#####..",
-        "Visuals", "....#....|...###...|.#######.|...###...|.#..#..#.|###...###|.#.....#.",
-        "World", "..#####..|.#.###.#.|#..##...#|##.......|###..##.#|#....####|.#....##.|..#####..",
-        "Player", "...###...|..#####..|..#####..|...###...|.........|.#######.|#########|#########",
-        "Addons", "....#....|..#####..|#########|####.####|####.####|.###.###.|...#.#...",
-        "Settings", "...###...|.#.###.#.|..#####..|###...###|###...###|..#####..|.#.###.#.|...###...",
-        "Lock", "..#####..|.##...##.|.#.....#.|#########|####.####|####.####|#########");
+    private static final Map<String, byte[]> ICONS = new HashMap<>();
+
+    /** Rows of a picture, joined into as few rectangles as it takes. */
+    private static void drawn(String name, String picture) {
+        String[] rows = picture.split("\\|");
+        var cells = new java.io.ByteArrayOutputStream();
+        for (int r = 0; r < rows.length; r++)
+            for (int c = 0; c < rows[r].length(); c++) {
+                if (rows[r].charAt(c) != '#') continue;
+                int end = c;
+                while (end < rows[r].length() && rows[r].charAt(end) == '#') end++;
+                cells.writeBytes(new byte[] {(byte) c, (byte) r, (byte) end, (byte) (r + 1)});
+                c = end;
+            }
+        ICONS.put(name, cells.toByteArray());
+    }
+
+    static {
+        drawn("Favorites", "....#....|...###...|#########|.#######.|..#####..|..##.##..|.##...##.");
+        drawn("Combat", ".......##|......###|.....###.|#...###..|.#.###...|..###....|..##.....|.#..#....|#....#...");
+        drawn("Movement", "..###....|..###....|..###....|..####...|..#######|.########|.########");
+        drawn("Render", "..#####..|.##...##.|##..#..##|#..###..#|##..#..##|.##...##.|..#####..");
+        drawn("Visuals", "....#....|...###...|.#######.|...###...|.#..#..#.|###...###|.#.....#.");
+        drawn("World", "..#####..|.#.###.#.|#..##...#|##.......|###..##.#|#....####|.#....##.|..#####..");
+        drawn("Player", "...###...|..#####..|..#####..|...###...|.........|.#######.|#########|#########");
+        drawn("Addons", "....#....|..#####..|#########|####.####|####.####|.###.###.|...#.#...");
+        drawn("Settings", "...###...|.#.###.#.|..#####..|###...###|###...###|..#####..|.#.###.#.|...###...");
+        drawn("Lock", "..#####..|.##...##.|.#.....#.|#########|####.####|####.####|#########");
+        drawn("Search", ".####....|#....#...|#....#...|#....#...|.####....|.....##..|......##.");
+        drawn("Pin", "..####...|...##....|...##....|.######..|...##....|...##....|...#.....");
+        drawn("Warning", "....#....|...###...|...#.#...|..##.##..|..##.##..|.#######.|.###.###.|#########");
+        drawn("On", "....#....|..#.#.#..|.#..#..#.|#...#...#|#.......#|.#.....#.|..#####..");
+    }
 
     protected void icon(String name, float x, float cy, int color) {
-        String[] rows = ICONS.getOrDefault(name, "").split("\\|");
-        g.pose().pushMatrix();
-        g.pose().translate(x, cy - rows.length * 0.75f);
-        g.pose().scale(1.5f, 1.5f);
-        for (int r = 0; r < rows.length; r++)
-            for (int c = 0; c < rows[r].length(); c++)
-                if (rows[r].charAt(c) == '#') glass.fill(c, r, c + 1, r + 1, color);
-        g.pose().popMatrix();
+        byte[] cells = ICONS.get(name);
+        if (cells != null) glass.cells(x, cy - cells[cells.length - 1] * 0.75f, 1.5f, cells, color);
+    }
+
+    /** A text field of ours: the widget only takes the typing. */
+    protected void field(EditBox box, String hint, float x, float y, float w, float h, float px) {
+        boolean focused = getFocused() == box;
+        String typed = box.getValue();
+        box(x, y, w, h, Math.min(8, h / 3), Theme.pill(), focused ? Theme.specular() : Theme.edge());
+        line(typed.isEmpty() && !focused ? hint : focused && System.currentTimeMillis() / 500 % 2 == 0 ? typed + "|" : typed,
+            x + 11, y + h / 2, px, typed.isEmpty() && !focused ? Theme.faint() : Theme.text(), w - 22);
+        click(x, y, w, h, () -> setFocused(box));
+    }
+
+    protected EditBox input(EditBox before, String label, int max) {
+        String value = before == null ? "" : before.getValue();
+        EditBox box = new EditBox(font, 0, 0, 1, 1, Component.literal(label));
+        box.setMaxLength(max);
+        box.setValue(value);
+        addWidget(box);
+        return box;
     }
 }

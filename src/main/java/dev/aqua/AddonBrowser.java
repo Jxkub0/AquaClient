@@ -24,7 +24,7 @@ final class AddonBrowser {
     /** Forgets a download that was not confirmed. */
     void leave() { confirming = ""; }
 
-    void draw(GlassScreen s, EditBox search, boolean focused) {
+    void draw(HubScreen s, EditBox search, boolean focused) {
         AddonStore.loadOnce();
         String q = search.getValue();
         if (!q.equals(lastQuery)) {

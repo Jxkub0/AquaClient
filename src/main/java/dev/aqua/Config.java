@@ -17,7 +17,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +39,67 @@ public final class Config {
 
     public enum GlassStyle { LIQUID, FLAT }
     public enum ThemeMode { LIGHT, DARK, CLEAR }
-    public enum Accent { CYAN, VIOLET, AQUA_MIX, ICE_WHITE }
+    /** CUSTOM: the two colors in accentA and accentB. */
+    public enum Accent { CYAN, VIOLET, AQUA_MIX, ICE_WHITE, CUSTOM }
     public enum ButtonSize { COMPACT, NORMAL, LARGE }
+    public enum Layout { CLASSIC, SIDEBAR, COMPACT, CUSTOM }
+    /** DOCKED keeps its place free, SLIDE comes in over the grid, INLINE opens under the module. */
+    public enum Drawer { DOCKED, SLIDE, INLINE }
+    public enum Align { AUTO, LEFT, CENTER, RIGHT }
+    /** What the HUD does while something else is open. */
+    public enum Aware { SHOW, DIM, HIDE }
+    /** How the module list shows which client a module belongs to. */
+    public enum Mark { BAR, BADGE, TEXT, OFF }
+
+    /** A part of the menu, in canvas units. */
+    public static final class Zone {
+        public float x, y, w, h;
+
+        public Zone() {}
+        Zone(float x, float y, float w, float h) { set(x, y, w, h); }
+
+        void set(float x, float y, float w, float h) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+        }
+
+        private static Zone sane(Zone zone, Zone fallback) {
+            if (zone == null || !Float.isFinite(zone.x + zone.y + zone.w + zone.h)) return fallback;
+            zone.w = Math.clamp(zone.w, 24, 1288);
+            zone.h = Math.clamp(zone.h, 20, 724);
+            zone.x = Math.clamp(zone.x, 0, 1288 - zone.w);
+            zone.y = Math.clamp(zone.y, 0, 724 - zone.h);
+            return zone;
+        }
+    }
+
+    /** Where everything in the menu goes. */
+    public static final class Zones {
+        public Zone header, nav, tools, grid, drawer;
+        /** Tabs from top to bottom instead of from left to right. */
+        public boolean sidebar;
+        public int columns = 3;
+        public Drawer drawerMode = Drawer.DOCKED;
+
+        private void sanitize() {
+            Zones fallback = Layouts.classic();
+            header = Zone.sane(header, fallback.header);
+            nav = Zone.sane(nav, fallback.nav);
+            tools = Zone.sane(tools, fallback.tools);
+            grid = Zone.sane(grid, fallback.grid);
+            drawer = Zone.sane(drawer, fallback.drawer);
+            columns = Math.clamp(columns, 1, 6);
+            if (drawerMode == null) drawerMode = Drawer.DOCKED;
+        }
+    }
+
+    /** What a theme brings back when themes and layouts go together. */
+    public static final class Pairing {
+        public Layout layout = Layout.CLASSIC;
+        public float blur = 5;
+    }
 
     /** Yart was called 55N until 1.1.5. */
     public enum VisualSource { METEOR, @SerializedName(value = "Yart", alternate = {"YART", "yart", "55N", "55n", "N55"}) YART }
@@ -47,9 +108,26 @@ public final class Config {
     public static final class HudWidget {
         public boolean enabled = true;
         public float x, y;
+        /** Of the widgets that are modules, size and opacity are settings of the module instead. */
+        public float scale = 1, opacity = 1;
+        /** Corner rounding in px, or below 0 for that of the menu. */
+        public float corner = -1;
+        public boolean border = true;
+        public Align align = Align.AUTO;
 
         public HudWidget() {}
         HudWidget(float x, float y) { place(x, y); }
+        HudWidget(float x, float y, boolean enabled) {
+            this(x, y);
+            this.enabled = enabled;
+        }
+
+        void resetStyle() {
+            scale = opacity = 1;
+            corner = -1;
+            border = true;
+            align = Align.AUTO;
+        }
 
         void place(float x, float y) {
             this.x = x;
@@ -59,6 +137,10 @@ public final class Config {
         private void sanitize(HudWidget fallback) {
             x = Data.range(x, 0, 1, fallback.x);
             y = Data.range(y, 0, 1, fallback.y);
+            scale = Data.range(scale, 0.5f, 2, 1);
+            opacity = Data.range(opacity, 0.1f, 1, 1);
+            corner = Data.range(corner, -1, 24, -1);
+            if (align == null) align = Align.AUTO;
         }
     }
 
@@ -75,14 +157,37 @@ public final class Config {
         public HudWidget hotkeys = new HudWidget(0.009f, 0.24f);
 
         public HudWidget music = new HudWidget(0.991f, 0.986f);
+        public HudWidget toasts = new HudWidget(0.991f, 0.986f);
+        public HudWidget coordinates = new HudWidget(0.009f, 0.114f, false);
+        /** Modules with a pill of their own, by name. */
+        public Map<String, HudWidget> pins = new LinkedHashMap<>();
+        public int toastLimit = 5;
+        public Mark clientMark = Mark.BAR;
+        public int meteorColor = 0x913DE2, yartColor = 0xFFB648, aquaColor = 0x5FE3F5;
+        public Aware withChat = Aware.DIM, withContainers = Aware.HIDE, withDebug = Aware.HIDE;
+        public boolean blurContainers;
 
         private HudWidget[] all() {
-            return new HudWidget[] {watermark, modules, info, keystrokes, inventory, totems, direction, hotkeys, music};
+            return new HudWidget[] {watermark, modules, info, keystrokes, inventory, totems, direction, hotkeys, music, toasts, coordinates};
+        }
+
+        HudWidget pin(String module) {
+            HudWidget at = new HudWidget(0.5f, Math.max(0, 0.8f - pins.size() % 12 * 0.05f));
+            pins.put(module, at);
+            return at;
         }
 
         void resetPositions() {
             HudWidget[] now = all(), fresh = new Hud().all();
-            for (int i = 0; i < now.length; i++) now[i].place(fresh[i].x, fresh[i].y);
+            for (int i = 0; i < now.length; i++) {
+                now[i].place(fresh[i].x, fresh[i].y);
+                now[i].resetStyle();
+            }
+            int row = 0;
+            for (HudWidget pin : pins.values()) {
+                pin.place(0.5f, Math.max(0, 0.8f - row++ % 12 * 0.05f));
+                pin.resetStyle();
+            }
         }
 
         private void sanitize() {
@@ -96,6 +201,16 @@ public final class Config {
             if (direction == null) direction = fresh.direction;
             if (hotkeys == null) hotkeys = fresh.hotkeys;
             if (music == null) music = fresh.music;
+            if (toasts == null) toasts = fresh.toasts;
+            if (coordinates == null) coordinates = fresh.coordinates;
+            if (pins == null) pins = new LinkedHashMap<>();
+            pins.values().removeIf(Objects::isNull);
+            for (HudWidget pin : pins.values()) pin.sanitize(new HudWidget(0.5f, 0.8f));
+            toastLimit = Math.clamp(toastLimit, 1, 10);
+            if (clientMark == null) clientMark = Mark.BAR;
+            if (withChat == null) withChat = Aware.DIM;
+            if (withContainers == null) withContainers = Aware.HIDE;
+            if (withDebug == null) withDebug = Aware.HIDE;
             HudWidget[] now = all(), defaults = fresh.all();
             for (int i = 0; i < now.length; i++) now[i].sanitize(defaults[i]);
         }
@@ -123,6 +238,43 @@ public final class Config {
         public VisualSource visualSource = VisualSource.METEOR;
         public Set<String> visualsPaused = new LinkedHashSet<>();
 
+        // ---- the menu ----
+        public Layout layout = Layout.CLASSIC;
+        /** Null until the layout designer was used. */
+        public Zones custom;
+        /** Size of the menu on top of the window's, whatever Minecraft's GUI scale is. */
+        public float uiScale = 1;
+        /** Room between things, 1 is the usual. */
+        public float spacing = 1;
+        /** Tabs with a number of columns of their own. */
+        public Map<String, Integer> tabColumns = new HashMap<>();
+        public boolean layoutSnap = true;
+        public boolean autoCompact = true;
+        /** In window pixels. */
+        public int autoCompactWidth = 900;
+        public boolean searchEverywhere, starredOnly, activeOnly, hideSourceSwitch;
+        /** Last toggled first. */
+        public List<String> recent = new ArrayList<>();
+        public String lastProfile = "";
+
+        // ---- the look ----
+        /** The name of a preset from Theme, or empty. */
+        public String themePreset = "";
+        public int accentA = 0x5FE3F5, accentB = 0xA08CFF;
+        public float glassOpacity = 1;
+        public boolean animatedOrbs = true, transitions = true, reduceMotion;
+        public boolean pairLayouts;
+        public Map<String, Pairing> themeLayouts = new HashMap<>();
+        public boolean uiSounds;
+        public float uiVolume = 0.5f;
+
+        // ---- privacy ----
+        /** Servers that are joined without a warning, see PreJoinScreen. */
+        public Set<String> trustedServers = new LinkedHashSet<>();
+        public boolean safeStream, fakeVanillaPanic, panicOnJoin, panicOnKick, panicOnStaff;
+        /** Separated by commas. */
+        public String panicServers = "", staffNames = "";
+
         /** Repairs missing or out-of-range values from a hand-edited file. */
         private void sanitize() {
             name = name == null ? "" : name.strip();
@@ -146,7 +298,31 @@ public final class Config {
             blurDepth = range(blurDepth, 0, 10, 5);
             fontSize = range(fontSize, 14, 18, 16);
             animationSpeed = range(animationSpeed, 0.5f, 2, 1);
+            if (layout == null) layout = Layout.CLASSIC;
+            if (custom != null) custom.sanitize();
+            uiScale = range(uiScale, 0.6f, 1.6f, 1);
+            spacing = range(spacing, 0, 2, 1);
+            if (tabColumns == null) tabColumns = new HashMap<>();
+            tabColumns.values().removeIf(n -> n == null || n < 1 || n > 6);
+            autoCompactWidth = Math.clamp(autoCompactWidth, 480, 2560);
+            if (recent == null) recent = new ArrayList<>();
+            recent.removeIf(Objects::isNull);
+            if (lastProfile == null) lastProfile = "";
+            if (themePreset == null) themePreset = "";
+            accentA &= 0xFFFFFF;
+            accentB &= 0xFFFFFF;
+            glassOpacity = range(glassOpacity, 0.3f, 2, 1);
+            if (themeLayouts == null) themeLayouts = new HashMap<>();
+            themeLayouts.values().removeIf(p -> p == null || p.layout == null);
+            themeLayouts.values().forEach(p -> p.blur = range(p.blur, 0, 10, 5));
+            uiVolume = range(uiVolume, 0, 1, 0.5f);
+            if (trustedServers == null) trustedServers = new LinkedHashSet<>();
+            trustedServers.removeIf(Objects::isNull);
+            panicServers = text(panicServers);
+            staffNames = text(staffNames);
         }
+
+        private static String text(String s) { return s == null ? "" : s.length() > 512 ? s.substring(0, 512) : s; }
 
         private static float range(float v, float min, float max, float fallback) {
             return Float.isFinite(v) ? Math.clamp(v, min, max) : fallback;
@@ -160,6 +336,7 @@ public final class Config {
 
     /** The chosen name, or the account name if none is saved. */
     static String user() {
+        if (data.safeStream) return "Player";
         return data.name.isBlank() ? Minecraft.getInstance().getUser().getName() : data.name;
     }
 
@@ -209,35 +386,94 @@ public final class Config {
         return intact;
     }
 
+    /** Who you are and what keeps you safe is nobody's business: profiles, backups of others and share codes never change it. */
+    static final Set<String> PRIVATE = Set.of("name", "setupCompleted", "trustedServers", "safeStream", "panicOnJoin", "panicOnKick",
+        "panicOnStaff", "panicServers", "staffNames", "recent", "lastProfile");
+
     /** The live settings as JSON, for a profile. */
-    static JsonElement snapshot() {
+    static JsonObject snapshot() {
+        JsonObject all = everything();
+        all.keySet().removeAll(PRIVATE);
+        return all;
+    }
+
+    /** The live settings as they are written to the file. */
+    static JsonObject everything() {
         Visuals.capture();
-        return new Gson().toJsonTree(data);
+        return new Gson().toJsonTree(data).getAsJsonObject();
+    }
+
+    /** The live settings with these on top: what they do not mention, say because they are older, stays as it is. */
+    static JsonObject merged(JsonObject over, boolean own) {
+        JsonObject settings = over.deepCopy(), all = everything();
+        dropUnreadable(settings);
+        if (!own) settings.keySet().removeAll(PRIVATE);
+        for (String key : settings.keySet()) {
+            if (key.equals("hud") && settings.get(key) instanceof JsonObject hud && all.get(key) instanceof JsonObject now)
+                for (String part : hud.keySet()) {
+                    // Of a widget, only what is mentioned. Pins are taken as a whole.
+                    if (!part.equals("pins") && hud.get(part) instanceof JsonObject style && now.get(part) instanceof JsonObject old)
+                        style.entrySet().forEach(e -> old.add(e.getKey(), e.getValue()));
+                    else now.add(part, hud.get(part));
+                }
+            else all.add(key, settings.get(key));
+        }
+        // An absent custom layout is one, too.
+        if (settings.has("layout") && !settings.has("custom")) all.remove("custom");
+        return all;
     }
 
     /** Switches to settings from a profile. Who you are and whether setup ran are not part of a profile. */
-    static void adopt(JsonElement json) {
-        JsonObject settings = json.getAsJsonObject().deepCopy();
-        dropUnreadable(settings);
-        Data next = parse(settings);
-        next.name = data.name;
-        next.setupCompleted = data.setupCompleted;
-        // Profiles saved before 1.0.7 have no say in this.
-        if (!settings.has("notifications")) next.notifications = data.notifications;
-        // Nor those from before 1.1.2 in these.
-        if (!settings.has("panicKey")) next.panicKey = data.panicKey;
-        if (!settings.has("hideHudOnPanic")) next.hideHudOnPanic = data.hideHudOnPanic;
-        // Nor those from before 1.1.3 in the visuals.
-        Visuals.capture();
-        if (!settings.has("visuals")) {
-            next.visuals = data.visuals;
-            next.visualSource = data.visualSource;
-            next.visualsPaused = data.visualsPaused;
-        }
-        data = next;
+    static void adopt(JsonElement json) { adopt(json.getAsJsonObject(), false); }
+
+    /** own: from a backup, which has everything. */
+    static void adopt(JsonObject settings, boolean own) {
+        data = parse(merged(settings, own));
         Visuals.applySettings();
         Visuals.adjust();
         Panic.sync();
+        save();
+    }
+
+    /** The way back to a usable menu: layout and looks as in a new installation, everything else as it is. */
+    static void resetInterface() {
+        resetLayout();
+        Data fresh = new Data();
+        data.glassStyle = fresh.glassStyle;
+        data.themeMode = fresh.themeMode;
+        data.accent = fresh.accent;
+        data.themePreset = fresh.themePreset;
+        data.accentA = fresh.accentA;
+        data.accentB = fresh.accentB;
+        data.glassOpacity = fresh.glassOpacity;
+        data.buttonSize = fresh.buttonSize;
+        data.fontSize = fresh.fontSize;
+        data.animationSpeed = fresh.animationSpeed;
+        data.animatedOrbs = fresh.animatedOrbs;
+        data.transitions = fresh.transitions;
+        data.reduceMotion = fresh.reduceMotion;
+        data.starredOnly = data.activeOnly = data.searchEverywhere = data.hideSourceSwitch = false;
+        data.hud.resetPositions();
+        save();
+    }
+
+    /** Keybinds, profiles and the theme stay as they are. */
+    static void resetLayout() {
+        Data fresh = new Data();
+        data.layout = fresh.layout;
+        data.custom = null;
+        data.uiScale = fresh.uiScale;
+        data.spacing = fresh.spacing;
+        data.cornerRounding = fresh.cornerRounding;
+        data.blurDepth = fresh.blurDepth;
+        data.tabColumns.clear();
+        save();
+    }
+
+    /** One tab as it came: its columns, and the modules moved into it or away from it. */
+    static void resetTab(String tab) {
+        data.tabColumns.remove(tab);
+        data.tabOverrides.entrySet().removeIf(moved -> moved.getValue().equals(tab) || tab.equals(Bridge.homeOf(moved.getKey())));
         save();
     }
 
