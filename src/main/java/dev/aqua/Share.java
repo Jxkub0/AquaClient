@@ -320,7 +320,7 @@ final class Share {
                 tell("Saved as " + name + ".txt", true);
             } catch (IOException e) {
                 System.err.println("[Aqua] export failed: " + e);
-                tell("Could not save the file (see log)", false);
+                tell("Could not save the file: " + Disk.reason(e), false);
             }
             scan();
         });
@@ -336,7 +336,7 @@ final class Share {
                 Minecraft.getInstance().execute(() -> show(parcel, then));
             } catch (IOException | RuntimeException e) {
                 System.err.println("[Aqua] import failed: " + e);
-                tell("Could not read " + name + ".txt: " + e.getMessage(), false);
+                tell("Could not read " + name + ".txt: " + Disk.reason(e), false);
             }
         });
     }

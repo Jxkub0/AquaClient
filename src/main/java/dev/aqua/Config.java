@@ -532,6 +532,9 @@ public final class Config {
         save();
     }
 
+    /** Whether the last save failed, as when the launcher keeps the folder locked. */
+    static volatile boolean unsaved;
+
     /** One writer thread keeps saves in order without blocking the render thread. */
     private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(
         Thread.ofPlatform().daemon().name("aqua-config").factory());
@@ -560,15 +563,22 @@ public final class Config {
     /** Writes next to the target first, so a crash cannot leave a half-written file. */
     public static void replace(Path file, String text) throws IOException {
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.createDirectories(file.toAbsolutePath().getParent());
         Files.writeString(tmp, text);
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        Disk.move(tmp, file);
     }
 
     private static void write(String json) {
         try {
             replace(FILE, json);
+            unsaved = false;
         } catch (IOException e) {
-            System.err.println("[Aqua] config save failed: " + e);
+            // Said once, not with every change.
+            if (!unsaved) {
+                System.err.println("[Aqua] config save failed: " + e);
+                Toasts.push("config", "Settings can't be saved: " + Disk.reason(e), Toasts.Kind.BAD);
+            }
+            unsaved = true;
         }
     }
 }

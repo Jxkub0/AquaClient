@@ -34,6 +34,7 @@ abstract class Pill extends HudVisual {
     private final Setting<Boolean> named = flag("label", "Say what the value is.", true);
     private String said = "";
     private long at = -10_000;
+    private boolean safe;
     /** Text color for the value, 0 for the usual. */
     int tint;
 
@@ -45,13 +46,28 @@ abstract class Pill extends HudVisual {
         home(x, y);
     }
 
+    /** For one that finds a place of its own: down the sides, clear of the crosshair and the hotbar. */
+    Pill(String name, String label, int every, String description) {
+        this(name, label, every, description, 0, 0);
+        spot(this);
+    }
+
+    private static final float[] COLUMNS = {0.009f, 0.17f, 0.991f, 0.83f, 0.32f, 0.68f};
+    private static int spots;
+
+    static void spot(HudVisual visual) {
+        visual.home(COLUMNS[spots / 10 % COLUMNS.length], 0.12f + spots % 10 * 0.05f);
+        spots++;
+    }
+
     /** What to show, or an empty text for nothing at all. */
     abstract String now();
 
     private String text() {
         long stamp = HudOverlay.stamp();
-        if (stamp - at >= every || stamp < at) {
+        if (stamp - at >= every || stamp < at || safe != Config.data.safeStream) {
             at = stamp;
+            safe = Config.data.safeStream;
             tint = 0;
             said = mc.player == null || mc.level == null ? "–" : now();
         }
@@ -59,15 +75,17 @@ abstract class Pill extends HudVisual {
     }
 
     @Override float width(Glass p, boolean preview) {
-        return 26 + (named.get() ? p.textWidth(label, 13) + 7 : 0) + p.textWidth(text(), 13);
+        return 26 + (names() ? p.textWidth(label, 13) + 7 : 0) + p.textWidth(text(), 13);
     }
+
+    private boolean names() { return !label.isEmpty() && named.get(); }
 
     @Override float height(boolean preview) { return !preview && text().isEmpty() ? 0 : H; }
 
     @Override void draw(Glass p, float x, float y, float w, float h) {
         panel(p, x, y, w, h, h / 2);
         float cx = x + 13;
-        if (named.get()) {
+        if (names()) {
             HudOverlay.text(p, label, cx, y + h / 2, 13, Theme.alpha(Theme.text(), 0.75f));
             cx += p.textWidth(label, 13) + 7;
         }

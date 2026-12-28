@@ -169,11 +169,22 @@ final class HudOverlay {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
             Identifier.fromNamespaceAndPath("aquaclient", "hud"), HudOverlay::extract);
         HudElementRegistry.attachElementAfter(VanillaHudElements.MISC_OVERLAYS,
-            Identifier.fromNamespaceAndPath("aquaclient", "vignette"), (graphics, delta) -> Vignette.draw(graphics));
+            Identifier.fromNamespaceAndPath("aquaclient", "vignette"), (graphics, delta) -> {
+                ScreenMod.draw(graphics);
+                Vignette.draw(graphics);
+            });
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR,
             vanilla -> (graphics, delta) -> { if (!Crosshair.replaced(graphics)) vanilla.extractRenderState(graphics, delta); });
-        HudElementRegistry.attachElementAfter(VanillaHudElements.FOOD_BAR, Identifier.fromNamespaceAndPath("aquaclient", "food"), (graphics, delta) -> FoodDetails.draw(graphics));
-        HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Identifier.fromNamespaceAndPath("aquaclient", "hotbar_keys"), (graphics, delta) -> HotbarKeys.draw(graphics));
+        HudElementRegistry.attachElementAfter(VanillaHudElements.FOOD_BAR, Identifier.fromNamespaceAndPath("aquaclient", "food"), (graphics, delta) -> {
+            if (Tweaks.food != null) HudTweak.along(HudTweak.FOOD, graphics, () -> FoodDetails.draw(graphics));
+        });
+        HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, Identifier.fromNamespaceAndPath("aquaclient", "hotbar_keys"), (graphics, delta) -> {
+            if (Tweaks.hotbarKeys == null && HandyMods.glow == null) return;
+            HudTweak.along(HudTweak.HOTBAR, graphics, () -> {
+                HotbarGlow.draw(graphics);
+                HotbarKeys.draw(graphics);
+            });
+        });
         HudElementRegistry.replaceElement(VanillaHudElements.MOB_EFFECTS, vanilla -> (graphics, delta) -> {
             if (!EffectList.replaces || Panic.hudHidden()) vanilla.extractRenderState(graphics, delta);
         });
@@ -181,6 +192,17 @@ final class HudOverlay {
         tweakable(VanillaHudElements.BOSS_BAR, 1);
         tweakable(VanillaHudElements.TITLE_AND_SUBTITLE, 2);
         tweakable(VanillaHudElements.SCOREBOARD, 3);
+        tweakable(VanillaHudElements.HOTBAR, HudTweak.HOTBAR);
+        tweakable(VanillaHudElements.HEALTH_BAR, HudTweak.HEARTS);
+        tweakable(VanillaHudElements.FOOD_BAR, HudTweak.FOOD);
+        tweakable(VanillaHudElements.ARMOR_BAR, HudTweak.ARMOR);
+        tweakable(VanillaHudElements.AIR_BAR, HudTweak.AIR);
+        tweakable(VanillaHudElements.MOUNT_HEALTH, HudTweak.MOUNT);
+        tweakable(VanillaHudElements.INFO_BAR, HudTweak.XP);
+        tweakable(VanillaHudElements.EXPERIENCE_LEVEL, HudTweak.XP);
+        tweakable(VanillaHudElements.INFO_BAR_FOREGROUND, HudTweak.XP);
+        tweakable(VanillaHudElements.HELD_ITEM_TOOLTIP, HudTweak.ITEM_NAME);
+        tweakable(VanillaHudElements.SUBTITLES, HudTweak.SUBTITLES);
         for (Identifier element : List.of(VanillaHudElements.CHAT, VanillaHudElements.SCOREBOARD))
             HudElementRegistry.replaceElement(element,
                 vanilla -> (graphics, delta) -> { if (!Config.data.safeStream) vanilla.extractRenderState(graphics, delta); });

@@ -189,8 +189,8 @@ final class GlassShape implements GuiElementRenderState {
             .keep(slot, 0, 0, w, h, depth, 0);
     }
 
-    static GlassShape line(Matrix3x2f pose, float x0, float y0, float x1, float y1, float width, int color, ScreenRectangle scissor) {
-        return new GlassShape(Kind.LINE, pose, width, Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0),
+    static GlassShape line(Matrix3x2fc pose, float x0, float y0, float x1, float y1, float width, int color, ScreenRectangle scissor) {
+        return new GlassShape(Kind.LINE, new Matrix3x2f(pose), width, Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0),
             x1 < x0 ? -1 : 1, y1 < y0 ? -1 : 1, color, 0, 0, width, scissor);
     }
 

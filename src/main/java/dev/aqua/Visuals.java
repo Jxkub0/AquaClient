@@ -78,6 +78,15 @@ public final class Visuals {
         OWN.addAll(List.of(new ClickRate(), new ReachPill(), new ComboPill(), new ItemCounter(), new ArmorStatus(), new EffectList(), new ToggleMove(),
             new CheatSheet()));
         OWN.addAll(Tweaks.all());
+        OWN.addAll(Readouts.all());
+        OWN.addAll(Tally.tallies());
+        OWN.addAll(Supply.all());
+        OWN.addAll(Widgets.all());
+        OWN.addAll(Alert.all());
+        OWN.addAll(ScreenMod.all());
+        OWN.addAll(WorldMods.all());
+        OWN.addAll(SlotMods.all());
+        OWN.addAll(HandyMods.all());
         OWN.addAll(Nova.create());
         for (Visual v : OWN) Modules.get().add(v);
     }

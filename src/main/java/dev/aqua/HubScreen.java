@@ -12,6 +12,7 @@ import dev.aqua.Config.Zone;
 import dev.aqua.Config.Zones;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -514,8 +515,11 @@ final class HubScreen extends GlassScreen {
         foundIn = in;
         foundFor = q;
         boolean both = all || starred;
+        // What has it in its name goes before what only talks about it.
+        String asked = Features.plain(q);
         found = (all ? Bridge.find(null, addon, q, true) : tab.equals(Visuals.TAB) ? Visuals.find(group, q, both) : Bridge.find(tab, addon, q, both)).stream()
-            .filter(m -> !starred || Config.data.favorites.contains(m.name)).filter(m -> !active || m.isActive()).toList();
+            .filter(m -> !starred || Config.data.favorites.contains(m.name)).filter(m -> !active || m.isActive())
+            .sorted(Comparator.comparingInt(m -> asked.isEmpty() || Features.plain(m.title).contains(asked) ? 0 : 1)).toList();
         return found;
     }
 

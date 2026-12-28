@@ -22,7 +22,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -84,7 +83,20 @@ final class AddonStore {
 
     private AddonStore() {}
 
-    private static Path mods() { return FabricLoader.getInstance().getGameDir().resolve("mods"); }
+    /** Where the loader looks for mods: a launcher may have moved the folder. */
+    private static Path mods() {
+        String moved = System.getProperty("fabric.modsFolder");
+        return moved == null || moved.isBlank() ? FabricLoader.getInstance().getGameDir().resolve("mods") : Path.of(moved);
+    }
+
+    /** Why nothing can be put into the mods folder, or null if it can. */
+    private static String locked() {
+        Path at = mods();
+        while (at != null && !Files.exists(at)) at = at.getParent();
+        return at != null && Files.isDirectory(at) && Files.isWritable(at) ? null
+            : "The mods folder is locked • add addons in your launcher";
+    }
+
     private static Path cache() { return FabricLoader.getInstance().getConfigDir().resolve("aqua_addons_cache.json"); }
 
     static void loadOnce() {
@@ -100,10 +112,16 @@ final class AddonStore {
             try {
                 String json = fetchText(CATALOG, MAX_CATALOG);
                 publish(parse(json));
-                Files.writeString(cache(), json);
+                String locked = locked();
+                if (locked != null) notice = locked;
+                try {
+                    Files.writeString(cache(), json);
+                } catch (IOException e) {
+                    System.err.println("[Aqua] catalog not cached: " + e);
+                }
             } catch (IOException | RuntimeException e) {
                 String why = String.valueOf(e.getMessage());
-                why = why.contains("429") || why.contains("403") ? "Rate-limited" : "Offline or catalog unavailable";
+                why = why.contains("429") || why.contains("403") ? "Rate-limited" : "Catalog not loaded: " + (e instanceof IOException ? Disk.reason(e) : "it can't be read");
                 try {
                     publish(parse(Files.readString(cache())));
                     notice = why + " • showing cached list";
@@ -180,21 +198,27 @@ final class AddonStore {
             List<String> authors = new ArrayList<>();
             if (a.get("authors") instanceof JsonArray names)
                 for (JsonElement n : names) if (n.isJsonPrimitive()) authors.add(n.getAsString());
-            String url = str(links, "latest_release");
-            // Only accept a release asset that belongs to the listed repository.
-            if (!url.toLowerCase(Locale.ROOT).startsWith("https://github.com/" + key + "/releases/download/")
-                || !url.endsWith(".jar")) url = "";
+            String url = pick(key, links);
             String description = str(custom, "description").isBlank() ? str(a, "description") : str(custom, "description");
             JsonElement stars = repo.get("stars");
-            list.add(new Addon(key, str(a, "name"), authors.isEmpty() ? str(repo, "owner") : String.join(", ", authors),
-                description.replaceAll("\\s+", " ").strip(), versionOf(url),
-                url, str(a, "mc_version").equals(GAME) || contains(custom, "supported_versions", GAME),
+            list.add(new Addon(key, name(a, key), authors.isEmpty() ? str(repo, "owner") : String.join(", ", authors),
+                plain(description), versionOf(url),
+                url, str(a, "mc_version").equals(GAME) || contains(custom, "supported_versions", GAME) || OURS.matcher(fileOf(url)).find(),
                 str(a, "verified").equals("true"), stars != null && stars.isJsonPrimitive() ? stars.getAsInt() : 0, parts(obj(a, "features"))));
         }
         list.sort(Comparator.comparingInt(Addon::stars).reversed()
             .thenComparing(Addon::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(list);
     }
+
+    /** Some builds leave a placeholder like ${mod_name} where the name belongs. */
+    private static String name(JsonObject addon, String key) {
+        String name = plain(str(addon, "name"));
+        return name.isEmpty() || name.contains("${") ? key.substring(key.indexOf('/') + 1) : name;
+    }
+
+    /** On one line, and without the pictures and scripts that our font doesn't have. */
+    private static String plain(String s) { return s.replaceAll("[\\p{So}\\p{Cs}\\p{Sk}&&[^\\x00-\\x7F]]|[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}]+|[\\x{FE00}-\\x{FE0F}\\x{200D}\\x{20E3}]", "").replaceAll("\\s+", " ").strip(); }
 
     /** The modules and HUD elements that the catalog found in the addon's code. */
     private static List<Part> parts(JsonObject features) {
@@ -203,7 +227,7 @@ final class AddonStore {
             if (!(features.get(kind) instanceof JsonArray all)) continue;
             for (JsonElement e : all) {
                 if (!(e instanceof JsonObject o)) continue;
-                String name = str(o, "name").strip(), about = str(o, "description").replaceAll("\\s+", " ").strip();
+                String name = str(o, "name").strip(), about = plain(str(o, "description"));
                 if (!name.isEmpty() && name.length() <= 64) parts.add(new Part(name, about, kind.equals("hud_elements"), Features.plain(name), Features.plain(about)));
             }
         }
@@ -211,6 +235,38 @@ final class AddonStore {
     }
 
     private static final Pattern VERSION = Pattern.compile("\\d+(?:\\.\\d+)+");
+    /** A file name that says it is for this version of the game, and not for 26.3.1 or an addon's own 1.26.3. */
+    private static final Pattern OURS = Pattern.compile("(?<![\\d.])" + Pattern.quote(GAME) + "(?:\\.0)?(?!\\d|\\.\\d)");
+
+    /** The name of the file behind a link, as its author wrote it. */
+    private static String fileOf(String url) {
+        return url.substring(url.lastIndexOf('/') + 1).replace("%2B", "+").replace("%2b", "+").replace("%20", " ");
+    }
+
+    /**
+     * The jar to download. One release often has a jar for each version of the game, and what the catalog calls the
+     * latest is just one of them, so a jar that names this version goes first; of several, the one from the same release.
+     */
+    private static String pick(String key, JsonObject links) {
+        String latest = str(links, "latest_release"), found = "";
+        if (!ownJar(key, latest)) latest = "";
+        if (OURS.matcher(fileOf(latest)).find()) return latest;
+        String release = latest.substring(0, latest.lastIndexOf('/') + 1);
+        if (links.get("downloads") instanceof JsonArray all)
+            for (JsonElement e : all) {
+                String url = e.isJsonPrimitive() ? e.getAsString() : "";
+                if (!ownJar(key, url) || !OURS.matcher(fileOf(url)).find()) continue;
+                if (!release.isEmpty() && url.startsWith(release)) return url;
+                found = url;
+            }
+        return found.isEmpty() ? latest : found;
+    }
+
+    /** Only a mod in a release of the listed repository will do, not its sources. */
+    private static boolean ownJar(String key, String url) {
+        String low = url.toLowerCase(Locale.ROOT);
+        return low.startsWith("https://github.com/" + key + "/releases/download/") && low.matches(".*(?<!-sources|-javadoc|-dev)\\.jar");
+    }
 
     /** The catalog has no addon version, so read it from the jar's file name. */
     private static String versionOf(String url) {
@@ -262,6 +318,8 @@ final class AddonStore {
         IO.execute(() -> {
             Path tmp = null;
             try {
+                String locked = locked();
+                if (locked != null) throw new IOException(locked);
                 Files.createDirectories(mods());
                 String file = a.url.substring(a.url.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9_.+-]", "_");
                 Path target = mods().resolve(prefix(a.key) + file);
@@ -273,7 +331,7 @@ final class AddonStore {
                 if (expected != null && !expected.equalsIgnoreCase(sha)) throw new IOException("Checksum mismatch");
                 synchronized (INSTALL_LOCK) {
                     verify(tmp);
-                    Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
+                    Disk.move(tmp, target);
                 }
                 installed.put(a.key, false);
                 Minecraft.getInstance().execute(done);
@@ -283,8 +341,10 @@ final class AddonStore {
                 Toasts.push("addon/" + a.key, a.name + " downloaded • restart to load", Toasts.Kind.GOOD);
             } catch (IOException | RuntimeException e) {
                 progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
-                notice = a.name + ": " + e.getMessage();
-                Toasts.push("addon/" + a.key, a.name + " failed: " + e.getMessage(), Toasts.Kind.BAD);
+                System.err.println("[Aqua] " + a.key + " not downloaded: " + e);
+                String why = Disk.reason(e);
+                notice = a.name + ": " + why;
+                Toasts.push("addon/" + a.key, a.name + " failed: " + why, Toasts.Kind.BAD);
             } catch (InterruptedException e) {
                 progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
                 Thread.currentThread().interrupt();
@@ -395,7 +455,8 @@ final class AddonStore {
                 if (own.contains(dep.getKey())) continue;
                 ModContainer mod = loader.getModContainer(dep.getKey()).orElse(null);
                 if (mod == null) throw new IOException("Needs missing mod: " + dep.getKey());
-                if (!matches(dep.getValue(), mod)) throw new IOException("Incompatible " + dep.getKey() + " version");
+                if (!matches(dep.getValue(), mod)) throw new IOException(dep.getKey().equals("minecraft") ? "Has no build for Minecraft " + GAME + " yet"
+                    : "Needs another version of " + mod.getMetadata().getName());
             }
             for (Map.Entry<String, JsonElement> bad : obj(meta, "breaks").entrySet()) {
                 ModContainer mod = loader.getModContainer(bad.getKey()).orElse(null);

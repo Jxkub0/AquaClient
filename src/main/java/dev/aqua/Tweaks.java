@@ -359,7 +359,8 @@ abstract class HudTweak extends Tweak {
     private final float ax, ay, dy;
     private final int slot;
     /** By the part of the HUD they are for, null while off. */
-    static final HudTweak[] ON = new HudTweak[4];
+    static final HudTweak[] ON = new HudTweak[13];
+    static final int HOTBAR = 4, HEARTS = 5, FOOD = 6, ARMOR = 7, AIR = 8, MOUNT = 9, XP = 10, ITEM_NAME = 11, SUBTITLES = 12;
 
     HudTweak(int slot, String name, String what, float ax, float ay, float dy) {
         super(Visuals.Group.INTERFACE, name, "Moves, resizes or hides " + what + ".");
@@ -371,6 +372,13 @@ abstract class HudTweak extends Tweak {
 
     @Override public void onActivate() { ON[slot] = this; }
     @Override public void onDeactivate() { ON[slot] = null; }
+
+    /** What of ours goes with a part of the HUD moves along with it. */
+    static void along(int slot, GuiGraphicsExtractor g, Runnable ours) {
+        HudTweak tweak = ON[slot];
+        if (tweak == null || Panic.hidden()) ours.run();
+        else tweak.draw(g, ours);
+    }
 
     /** Draws it with these changes. */
     void draw(GuiGraphicsExtractor g, Runnable vanilla) {

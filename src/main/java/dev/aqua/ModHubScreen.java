@@ -35,15 +35,31 @@ final class ModHubScreen extends GlassScreen {
     static {
         CATALOG.put("HUD", List.of("keystrokes", "cps-counter", "fps-display", "ping-display", "tps-display", "coords-display", "direction", "biome-display",
             "speed-display", "clock-display", "day-counter", "playtime-display", "memory-display", "server-display", "potion-effects", "armor-status",
-            "item-counter", "totem-counter", "hotkeys", "keybind-cheat-sheet", "music-hud", "toggle-sprint-sneak"));
+            "item-counter", "totem-counter", "hotkeys", "keybind-cheat-sheet", "music-hud", "toggle-sprint-sneak",
+            "frame-time", "low-fps-display", "fps-graph", "ping-graph", "packet-rate", "cpu-display", "software-display", "chunk-position", "portal-coords",
+            "angle-display", "dimension-display", "date-display", "stopwatch", "countdown", "weather-display", "moon-phase", "entity-counter", "player-counter",
+            "chunk-counter", "game-mode-display", "custom-text", "look-distance", "vehicle-speed", "elytra-status", "mount-stats", "health-display",
+            "hunger-display", "air-display", "armor-points", "experience-display", "tool-durability", "fall-distance", "hit-counter", "broken-blocks",
+            "placed-blocks", "jump-counter", "death-counter", "travel-distance", "paper-doll"));
         CATALOG.put("PvP", List.of("reach-display", "combo-counter", "hit-color", "hurt-camera", "low-shield", "crosshair-designer", "hit-sparks|hit-particles",
-            "target-halo|target-esp", "health-vignette", "jump-rings|jump-circles", "light-trail|trails", "break-indicators"));
+            "target-halo|target-esp", "health-vignette", "jump-rings|jump-circles", "light-trail|trails", "break-indicators",
+            "hit-marker", "hit-sound", "damage-numbers", "hit-direction", "damage-taken", "kill-burst", "projectile-trails", "target-info", "creature-info",
+            "attack-meter", "attack-speed", "use-meter", "item-cooldowns", "shield-status", "critical-indicator", "arrow-counter", "pearl-counter",
+            "golden-apple-counter", "healing-counter", "crystal-counter", "bottle-counter", "health-alert", "totem-alert", "durability-alert", "effect-alert"));
         CATALOG.put("Survival", List.of("saturation-overlay", "light-level", "light-overlay", "height-limit", "waypoints|waypoints-yart", "breadcrumbs", "item-physics",
-            "block-selection|block-highlight", "better-beacons", "item-highlight", "trajectories|trajectories-yart"));
+            "block-selection|block-highlight", "better-beacons", "item-highlight", "trajectories|trajectories-yart",
+            "block-info", "mining-time", "crop-growth", "redstone-info", "note-info", "sleep-timer", "last-death", "death-light", "spawn-compass", "ruler",
+            "biome-title", "chunk-borders", "rocket-counter", "food-counter", "torch-counter", "block-counter", "hunger-alert", "air-alert", "inventory-alert",
+            "night-alert", "storm-alert", "fishing-alert"));
         CATALOG.put("Inventory & UI", List.of("inventory-view", "hotbar-keys", "better-tooltips", "chat-tweaks", "better-chat", "better-tab", "action-bar", "boss-bar",
-            "title-text", "scoreboard", "nameplates", "nametags|name-tags", "discord-presence"));
+            "title-text", "scoreboard", "nameplates", "nametags|name-tags", "discord-presence",
+            "free-slots", "pickup-log", "rarity-slots", "worn-slots", "matching-slots", "container-summary", "drop-guard", "quiet-toasts", "hotbar-glow",
+            "chat-mentions", "chat-filter", "background-mute", "hotbar", "heart-bar", "hunger-bar", "armor-bar", "air-bar", "mount-bar", "experience-bar",
+            "item-name", "subtitle-box"));
         CATALOG.put("Camera", List.of("zoom", "free-look|free-look-yart", "fullbright|gamma", "time-changer|custom-sky", "ambience|weather", "view-bobbing", "static-fov", "custom-fov|custom-fov-yart",
-            "clear-glass", "low-fire|low-fire-yart", "color-grading|color-grading-yart", "motion-blur|motion-blur-yart", "hand-view|view-model", "camera-tweaks", "no-render", "fireflies|fireflies-yart", "drift|atmosphere"));
+            "clear-glass", "low-fire|low-fire-yart", "color-grading|color-grading-yart", "motion-blur|motion-blur-yart", "hand-view|view-model", "camera-tweaks", "no-render", "fireflies|fireflies-yart", "drift|atmosphere",
+            "snap-look", "flight-view", "smooth-camera", "cinema-bars", "soft-vignette", "screen-tint", "speed-lines", "shooting-stars", "aurora", "footprints",
+            "orbit-lights", "landing-wave"));
     }
 
     private record Entry(Module module, String about) {}
@@ -162,7 +178,7 @@ final class ModHubScreen extends GlassScreen {
         for (int i = 0; i < per && page * per + i < found.size(); i++)
             card(found.get(page * per + i), X + i % COLUMNS * (wide + gap), top + i / COLUMNS * (high + 9), wide, high);
         if (found.isEmpty()) centered(category.equals(STARRED) ? "Star a mod to find it here" : "Nothing in the hub matches", 644, top + 170, 16, Theme.faint());
-        foot("Click to switch • Right-click for its settings");
+        foot(Config.unsaved ? "Settings can't be saved here • they last until you quit" : "Click to switch • Right-click for its settings");
     }
 
     private void foot(String hint) {

@@ -11,9 +11,15 @@ Every release is exactly one step of `+0.0.1` after the one before it, and 9 rol
 | 10 | `cd8181f` | 1.1.6 | 1.1.6 |
 | 11 | `234785f` | 1.2.0 | 1.1.7 |
 | 12 | `1e3a976` | 1.2.1 | 1.1.8 |
-| 13 | this one | 1.2.2 | 1.1.9 |
+| 13 | `f2d9c31` | 1.2.2 | 1.1.9 |
 
-From 1.2.2 on the published numbers go on in steps of `+0.0.1`: 1.2.3 is next.
+From 1.2.2 on the published numbers go on in steps of `+0.0.1`.
+
+## 1.2.3
+- Addon downloads: Entity List and others with one jar per Minecraft version failed, because the catalog's "latest" file was the one for 26.4.1. The jar for 26.3 is picked now, addons that have one are no longer hidden, and errors say what is wrong.
+- Mod Hub: 119 new built-in mods, 194 in all. Each costs nothing while it is off.
+- Launchers: the mods folder is taken from the loader, folders that a launcher keeps locked and blocked connections are explained in the menu, saving works on disks without atomic moves, and the mod has an icon.
+- Fixed: the hit marker of the crosshair designer was drawn off the crosshair at some GUI scales, and the menu's search shows matches in the name first.
 
 ## 1.2.2
 - Version numbers: this file, a strict rule in `CLAUDE.md` and a check in the build.

@@ -39,7 +39,7 @@ public final class WorldProjection {
     }
 
     /** For the HUD, which is put together before the world of the same frame is drawn. */
-    static void capture(CameraRenderState camera) {
+    public static void capture(CameraRenderState camera) {
         VIEW_PROJECTION.set(camera.projectionMatrix).mul(camera.viewRotationMatrix);
         FRUSTUM.set(VIEW_PROJECTION, false);
         projectionScaleY = camera.projectionMatrix.m11();

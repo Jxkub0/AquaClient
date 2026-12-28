@@ -69,7 +69,7 @@ final class ProfileStore {
                 if (message != null) tell(message, Toasts.Kind.GOOD);
             } catch (IOException | RuntimeException e) {
                 System.err.println("[Aqua] profile " + action + " failed: " + e);
-                tell("Could not " + action + " the profile (see log)", Toasts.Kind.BAD);
+                tell("Could not " + action + " the profile: " + Disk.reason(e), Toasts.Kind.BAD);
             }
             scan();
         });
@@ -88,10 +88,10 @@ final class ProfileStore {
         root.add("settings", Config.snapshot());
         root.add("modules", modules());
         String json = new GsonBuilder().setPrettyPrinting().create().toJson(root);
-        Config.data.lastProfile = name;
         run("save", () -> {
             Files.createDirectories(DIR);
             Config.replace(file(name), json);
+            Minecraft.getInstance().execute(() -> Config.data.lastProfile = name);
             return "Saved \"" + name + "\"";
         });
     }
