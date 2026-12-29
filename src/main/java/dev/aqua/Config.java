@@ -342,11 +342,8 @@ public final class Config {
         public Hud hud = new Hud();
         /** Our visuals by module name: on or off, key and options. */
         public JsonObject visuals = new JsonObject();
-        /** Which of the two sets of visuals is in use, and what waits in the other. */
+        /** Which menu the Visuals tab shows. */
         public VisualSource visualSource = VisualSource.METEOR;
-        public Set<String> visualsPaused = new LinkedHashSet<>();
-        /** Visuals of the other set that were switched on by themselves. */
-        public Set<String> standalone = new LinkedHashSet<>();
         /** Addons that are only here for some of their features, and which; the others stay off. */
         public Map<String, Set<String>> addonFeatures = new LinkedHashMap<>();
         /** What is switched on once its addon is loaded: the addon and the feature. */
@@ -434,10 +431,6 @@ public final class Config {
             if (hud == null) hud = new Hud();
             if (visuals == null) visuals = new JsonObject();
             if (visualSource == null) visualSource = VisualSource.METEOR;
-            if (visualsPaused == null) visualsPaused = new LinkedHashSet<>();
-            visualsPaused.removeIf(Objects::isNull);
-            if (standalone == null) standalone = new LinkedHashSet<>();
-            standalone.removeIf(Objects::isNull);
             if (addonFeatures == null) addonFeatures = new LinkedHashMap<>();
             addonFeatures.values().removeIf(Objects::isNull);
             if (featuresWaiting == null) featuresWaiting = new LinkedHashSet<>();
@@ -611,7 +604,6 @@ public final class Config {
     static void adopt(JsonObject settings, boolean own) {
         data = parse(merged(settings, own));
         Visuals.applySettings();
-        Visuals.adjust();
         Panic.sync();
         AquaMenu.sync();
         QuickSearch.sync();

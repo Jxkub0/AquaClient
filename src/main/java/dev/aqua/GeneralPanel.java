@@ -29,7 +29,7 @@ final class GeneralPanel {
             d.notifications = !d.notifications;
             if (!d.notifications) Toasts.clear();
         });
-        s.option("general/source", 142 + c, 306, w, "Hide Yart Switch", "Keeps " + Visuals.label(d.visualSource) + " and frees the header", d.hideSourceSwitch,
+        s.option("general/source", 142 + c, 306, w, "Hide Yart Switch", "Visuals keeps showing " + Visuals.label(d.visualSource), d.hideSourceSwitch,
             () -> d.hideSourceSwitch = !d.hideSourceSwitch);
         s.option("general/blur", 142 + 2 * c, 306, w, "Frosted Inventories", "Soft blur behind chests and bags", d.hud.blurContainers,
             () -> d.hud.blurContainers = !d.hud.blurContainers);

@@ -29,7 +29,7 @@ import net.minecraft.network.chat.Component;
  */
 final class ModHubScreen extends GlassScreen {
     private static final String ALL = "All", STARRED = "Starred";
-    /** Names of modules; behind a | the one that takes over with the other visual source. */
+    /** Names of modules; behind a | Yart's that does the same. */
     private static final Map<String, List<String>> CATALOG = new LinkedHashMap<>();
     private static final int COLUMNS = 3, ROWS = 6;
     private static final float X = 142, Y = 130, W = 1004, H = 528;
@@ -131,7 +131,7 @@ final class ModHubScreen extends GlassScreen {
         addRenderableWidget(search);
     }
 
-    /** The module of this entry, that of the visual source in use if there are two. */
+    /** The module of this entry, the one that is on if there are two. */
     private static Module module(String entry) {
         Module first = null;
         int from = 0;
@@ -140,9 +140,9 @@ final class ModHubScreen extends GlassScreen {
             if (bar < 0) bar = entry.length();
             Module m = Modules.get().get(entry.substring(from, bar));
             if (m == null) continue;
-            // One that was picked by itself goes before that of the source in use.
-            if (Features.alone(m) && m.isActive()) return m;
-            if (first == null || !Visuals.available(first) && Visuals.available(m)) first = m;
+            // Of Meteor's and Yart's version the one that is on goes first.
+            if (m.isActive()) return m;
+            if (first == null) first = m;
         }
         return first;
     }

@@ -15,6 +15,10 @@ Every release is exactly one step of `+0.0.1` after the one before it, and 9 rol
 
 From 1.2.2 on the published numbers go on in steps of `+0.0.1`.
 
+## 1.2.8
+- The Yart button in the header opens Yart's own menu from any tab: all of its visuals and nothing else. Pointing at one says what it does. Search, groups and "All Off" stay within Yart there. "Meteor" or the Visuals tab leads back.
+- Fixed: Yart visuals that did nothing or went off again. They only worked while the switch was on Yart, so going back to Meteor, using a key or switching them on in another menu put them off. The switch is now only a view; Yart and Meteor visuals can be on side by side. Only two that do the same (Trails and Light Trail) still replace each other, and a toast says so.
+
 ## 1.2.7
 - Addon browser: a click on an addon opens its preview sheet with icon, stars, downloads, screenshots from its page, every feature by category (each with its own "only this one" button), and notes about conflicts or a missing 26.3 jar. The pictures are only loaded while you look at them.
 - Mod Hub: 47 entries that did the same as another are now part of it, as a style or a switch. 288 entries instead of 335, nothing lost: what you had on, its options, its key and its place move over by themselves. Searching the old names still finds them.

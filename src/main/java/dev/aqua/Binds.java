@@ -44,8 +44,7 @@ final class Binds {
     private static Map<Module, String> find() {
         Map<String, List<Module>> keys = new HashMap<>();
         for (Module m : Modules.get().getAll())
-            // Of Meteor's and Yart's version of a visual only one is ever in use.
-            if (m.keybind.isSet() && Visuals.available(m)) keys.computeIfAbsent(m.keybind.toString(), k -> new ArrayList<>()).add(m);
+            if (m.keybind.isSet()) keys.computeIfAbsent(m.keybind.toString(), k -> new ArrayList<>()).add(m);
         Map<Module, String> out = new HashMap<>();
         for (List<Module> same : keys.values())
             for (Module m : same) {
@@ -67,7 +66,7 @@ final class Binds {
         // It only works in our menus, where no module listens.
         if (target == QuickSearch.KEY) return null;
         for (Module m : Modules.get().getAll())
-            if (m.keybind != target && m.keybind.isSet() && Visuals.available(m) && m.keybind.toString().equals(wanted.toString()))
+            if (m.keybind != target && m.keybind.isSet() && m.keybind.toString().equals(wanted.toString()))
                 return new Use(m.title, m.keybind);
         return null;
     }
@@ -86,7 +85,6 @@ final class Binds {
         List<Module> all = new ArrayList<>(Modules.get().getAll());
         all.sort(java.util.Comparator.comparing(m -> m.title));
         for (Module m : all) {
-            if (!Visuals.available(m)) continue;
             if (m.keybind.isSet()) to.bind(m.title, m.keybind.toString(), m.isActive());
             if (!m.isActive()) continue;
             for (SettingGroup group : m.settings)

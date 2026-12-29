@@ -61,7 +61,7 @@ final class Share {
     /** The only settings of ours that go into a share code. Nothing about you, your servers or your keys. */
     private static final Set<String> SHARED = Set.of("glassStyle", "themeMode", "accent", "accentA", "accentB", "themePreset", "glassOpacity", "glassEdge",
         "buttonSize", "cornerRounding", "blurDepth", "fontSize", "animationSpeed", "animatedOrbs", "transitions", "reduceMotion",
-        "layout", "custom", "uiScale", "spacing", "tabColumns", "hud", "favorites", "tabOverrides", "visualSource", "standalone", "hideSourceSwitch",
+        "layout", "custom", "uiScale", "spacing", "tabColumns", "hud", "favorites", "tabOverrides", "visualSource", "hideSourceSwitch",
         "pairLayouts", "themeLayouts", "glassUi", "glassContainers", "glassHotbar", "glassTooltips", "glassBossBar", "glassTabList", "glassChat",
         "glassMenus", "menuOrbs", "pauseHubButton");
 

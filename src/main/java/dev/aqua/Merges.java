@@ -129,7 +129,7 @@ final class Merges {
                 if (e.getValue().equals("direction")) hud.add("direction", place);
                 else widgets.add(e.getValue(), place);
             }
-        for (String list : List.of("favorites", "standalone", "recent", "visualsPaused"))
+        for (String list : List.of("favorites", "recent"))
             if (settings.get(list) instanceof JsonArray names) changed |= rename(names);
         if (settings.get("tabOverrides") instanceof JsonObject tabs) changed |= rename(tabs, false);
         if (settings.get("notes") instanceof JsonObject notes) changed |= rename(notes, true);

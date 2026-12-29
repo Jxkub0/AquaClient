@@ -37,8 +37,8 @@ import net.fabricmc.loader.api.metadata.ModOrigin;
 
 /**
  * Single features, whichever bundle they are in: our own, Yart, Meteor, an addon that is here or one from the catalog.
- * Each can be switched on by itself. From Yart that means without changing the visual source; an addon has to be
- * downloaded whole, as its author offers it, but then everything else in it stays off and out of the menu.
+ * Each can be switched on by itself. An addon has to be downloaded whole, as its author offers it, but then
+ * everything else in it stays off and out of the menu.
  */
 final class Features {
     /** Exactly one of module, element (of Meteor's HUD) and addon (not here yet) is set. */
@@ -144,23 +144,12 @@ final class Features {
     }
 
     // ---- one alone ----
-    /** Whether this one is on without the rest of its bundle. */
-    static boolean alone(Module m) { return Config.data.standalone.contains(m.name); }
-
     /** Switches one feature on, and nothing else of its bundle. */
     static void enable(Module m) {
         if (m.isActive() || Conflicts.deny(m)) return;
         String addon = PARTIAL.get(m.addon);
         if (addon != null) Config.data.addonFeatures.computeIfAbsent(addon, k -> new LinkedHashSet<>()).add(plain(m.name));
         if (addon != null) sort();
-        if (!Visuals.available(m)) {
-            // Two that do the same would only be in each other's way.
-            for (Module same : Visuals.counterparts(m)) if (same.isActive()) {
-                Toasts.expectOff(same);
-                same.disable();
-            }
-            Config.data.standalone.add(m.name);
-        }
         m.enable();
         Config.save();
     }
@@ -168,7 +157,6 @@ final class Features {
     /** Off, and back in its bundle. */
     static void disable(Module m) {
         if (m.isActive()) m.disable();
-        Config.data.standalone.remove(m.name);
         Config.save();
     }
 

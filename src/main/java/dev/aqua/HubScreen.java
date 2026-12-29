@@ -147,7 +147,7 @@ final class HubScreen extends GlassScreen {
     static HubScreen of(Module m, Screen back) {
         HubScreen hub = new HubScreen();
         hub.tab = Bridge.tabOf(m);
-        Visuals.reach(m);
+        if (hub.tab.equals(Visuals.TAB)) Config.data.visualSource = m instanceof dev.aqua.n55.Nova ? Config.VisualSource.YART : Config.VisualSource.METEOR;
         hub.select(m);
         hub.back = back;
         return hub;
@@ -355,12 +355,7 @@ final class HubScreen extends GlassScreen {
         if (!Config.data.hideSourceSwitch) {
             float w = tight ? 108 : 132;
             x -= w;
-            strip(x, y, w, h, Config.data.visualSource.ordinal(), i -> {
-                select(null);
-                page = 0;
-                Visuals.use(Config.VisualSource.values()[i]);
-                if (!Visuals.groups().contains(group)) group = "All";
-            }, "Meteor", "Yart");
+            strip(x, y, w, h, yart() ? 1 : 0, i -> visuals(Config.VisualSource.values()[i]), "Meteor", "Yart");
             x -= gap;
         }
         float w = tight ? 116 : 160;
@@ -375,7 +370,7 @@ final class HubScreen extends GlassScreen {
         x -= gap;
         w = tight ? h + 6 : 92;
         x -= w;
-        chip(x, y, w, h, "Favorites", tight ? "" : "Starred", Config.data.starredOnly, "Only starred modules, Meteor's and Yart's", () -> Config.data.starredOnly = !Config.data.starredOnly);
+        chip(x, y, w, h, "Favorites", tight ? "" : "Starred", Config.data.starredOnly, "Only starred modules", () -> Config.data.starredOnly = !Config.data.starredOnly);
         x -= gap;
         w = tight ? 84 : 104;
         x -= w;
@@ -468,10 +463,39 @@ final class HubScreen extends GlassScreen {
                     icon(t, start, y + h / 2, Theme.text());
                     text(t, start + 21, y + h / 2, px, Theme.text());
                 } else centered(t, x + w / 2, y + h / 2, px, Theme.text());
-                click(x, y, w, h, () -> go(t));
+                click(x, y, w, h, () -> {
+                    // Without the switch in the header there would be no way back.
+                    if (t.equals(Visuals.TAB) && !Config.data.hideSourceSwitch && Visuals.yart()) {
+                        Config.data.visualSource = Config.VisualSource.METEOR;
+                        group = "All";
+                        foundAt = -1;
+                        Config.save();
+                    }
+                    go(t);
+                });
             }
         }
     }
+
+    /** Yart's menu, or back to all other visuals. Nothing goes on or off. */
+    private void visuals(Config.VisualSource source) {
+        boolean yart = source == Config.VisualSource.YART;
+        // Meteor is what every other tab shows already.
+        if (yart == yart()) return;
+        if (yart) {
+            search.setValue("");
+            Config.data.starredOnly = Config.data.activeOnly = false;
+        }
+        go(Visuals.TAB);
+        fade = 0;
+        group = "All";
+        Config.data.visualSource = source;
+        foundAt = -1;
+        Config.save();
+    }
+
+    /** Whether this shows Yart's visuals and nothing else. */
+    private boolean yart() { return tab.equals(Visuals.TAB) && Visuals.yart(); }
 
     private void go(String t) {
         if (!t.equals(tab)) fade = 0;
@@ -530,7 +554,7 @@ final class HubScreen extends GlassScreen {
 
     /** Where the list looks: what is typed goes for all tabs, if so chosen, and so do the chips. */
     private boolean everywhere() {
-        return Config.data.searchEverywhere && (!search.getValue().isBlank() || Config.data.starredOnly || Config.data.activeOnly);
+        return !yart() && Config.data.searchEverywhere && (!search.getValue().isBlank() || Config.data.starredOnly || Config.data.activeOnly);
     }
 
     private List<Module> listed() {
@@ -545,10 +569,9 @@ final class HubScreen extends GlassScreen {
         foundTab = tab;
         foundIn = in;
         foundFor = q;
-        boolean both = all || starred;
         // What has it in its name goes before what only talks about it.
         String asked = Features.plain(q);
-        found = (all ? Bridge.find(null, addon, q, true) : tab.equals(Visuals.TAB) ? Visuals.find(group, q, both) : Bridge.find(tab, addon, q, both)).stream()
+        found = (all ? Bridge.find(null, addon, q) : tab.equals(Visuals.TAB) ? Visuals.find(group, q) : Bridge.find(tab, addon, q)).stream()
             .filter(m -> !starred || Config.data.favorites.contains(m.name)).filter(m -> !active || m.isActive())
             .sorted(Comparator.comparingInt(m -> asked.isEmpty() || Features.plain(m.title).contains(asked) ? 0 : 1)).toList();
         return found;
@@ -602,11 +625,14 @@ final class HubScreen extends GlassScreen {
         if (count == 0) fitted(Config.data.starredOnly ? "No starred modules here" : Config.data.activeOnly ? "Nothing is switched on here" : "No modules here",
             a.x + a.w / 2, top + room / 2, 16, Theme.faint(), a.w - 20);
         float fy = a.y + a.h - foot / 2;
-        if (hint != null) line(hint, a.x, fy, 13, Theme.AMBER, a.w / 2 - 60);
-        else if (visuals) label("Visual Source: " + Visuals.label(Config.data.visualSource), a.x, fy, 13, Theme.dim(), a.w / 2 - 60);
+        int on = 0;
+        if (visuals) for (Module m : shown) if (m.isActive()) on++;
+        // What a visual does needs the room.
+        if (hint != null) line(hint, a.x, fy, 13, yart() ? Theme.text() : Theme.AMBER, yart() ? a.w - 136 : a.w / 2 - 60);
+        else if (visuals) label(yart() ? "Yart • " + count + " visuals, " + on + " on" : count + " visuals", a.x, fy, 13, Theme.dim(), a.w / 2 - 60);
         else if (everywhere()) label(count + (count == 1 ? " match" : " matches") + " in all tabs", a.x, fy, 13, Theme.dim(), a.w / 2 - 60);
         if (pages > 1) {
-            float cx = a.x + a.w / 2;
+            float cx = yart() ? a.x + a.w - 60 : a.x + a.w / 2;
             centered("‹  Page " + (page + 1) + "/" + pages + "  ›", cx, fy, 14, Theme.dim());
             click(cx - 60, fy - 11, 50, 22, () -> page = (page + pages - 1) % pages);
             click(cx - 10, fy - 11, 70, 22, () -> page = (page + 1) % pages);
@@ -616,20 +642,21 @@ final class HubScreen extends GlassScreen {
     /** Switches off whatever is on in this tab, after asking once. */
     private void allOffButton(float x, float y, float w, float h) {
         float over = hoverAt(x, y, w, h);
+        String what = yart() ? "Yart" : tab;
         box(x, y, w, h, h / 2, Theme.blend(Theme.pill(), Theme.active(), allOff ? 1 : over * 0.6f), allOff ? Theme.AMBER : Theme.edge());
         fitted(allOff ? "Sure?" : "All Off", x + w / 2, y + h / 2, 13, allOff ? Theme.AMBER : Theme.text(), w - 10);
-        if (over > 0.5f) hint = allOff ? "Click again to switch off all of " + tab : "Switches off every module in " + tab;
+        if (over > 0.5f) hint = allOff ? "Click again to switch off all of " + what : "Switches off every module in " + what;
         click(x, y, w, h, () -> {
             allOff = !allOff;
             if (allOff) return;
             int n = 0;
-            for (Module m : tab.equals(Visuals.TAB) ? Visuals.find("All", "", true) : Bridge.find(tab, "All", "", true))
+            for (Module m : tab.equals(Visuals.TAB) ? Visuals.find("All", "") : Bridge.find(tab, "All", ""))
                 if (m.isActive()) {
                     Toasts.expectOff(m);
                     m.toggle();
                     n++;
                 }
-            Toasts.push("all-off", n == 0 ? "Nothing was on in " + tab : n + (n == 1 ? " module" : " modules") + " switched off in " + tab, Toasts.Kind.INFO);
+            Toasts.push("all-off", n == 0 ? "Nothing was on in " + what : n + (n == 1 ? " module" : " modules") + " switched off in " + what, Toasts.Kind.INFO);
         });
     }
 
@@ -653,16 +680,9 @@ final class HubScreen extends GlassScreen {
         if (i == 0) line("Recently used modules appear here", x + 2, y + h / 2, 13, Theme.faint(), w - 4);
     }
 
-    /** Switches it, and the visual source first if it belongs to the other one. */
+    /** Switches it, unless another one locks it. */
     static void toggle(Module m) {
-        if (Conflicts.deny(m)) return;
-        if (Visuals.available(m)) m.toggle();
-        else {
-            Visuals.reach(m);
-            if (!m.isActive()) m.toggle();
-            // Swapping the source skips the module watch, which would have noted it.
-            Toasts.recall(m);
-        }
+        if (!Conflicts.deny(m)) m.toggle();
     }
 
     private void card(Module m, float x, float y, float w, float h, boolean dense) {
@@ -695,7 +715,7 @@ final class HubScreen extends GlassScreen {
         float left = fav ? side + 26 : side, small = dense ? 0.72f : 1, knob = 37 * f * small, room = w - 12 - knob - left - (dense ? 28 : 6);
         if (!dense && (tab.equals(Visuals.TAB) || everywhere())) {
             line(m.title, x + left, mid - 8 * f, px, Theme.text(), room);
-            line(everywhere() ? Bridge.tabOf(m) + (Visuals.sourceOf(m) == null ? "" : " • " + Visuals.label(Visuals.sourceOf(m))) : Visuals.caption(m),
+            line(everywhere() ? Bridge.tabOf(m) + (Visuals.sourceOf(m) == null ? "" : " • " + Visuals.label(Visuals.sourceOf(m))) : yart() ? Visuals.groupOf(m).label : Visuals.caption(m),
                 x + left, mid + 10 * f, 12, Theme.dim(), room);
         } else line(m.title, x + left, mid, px, Theme.text(), room);
         float kx = x + w - 12 - knob, ky = mid - 10 * f * small;
@@ -717,6 +737,7 @@ final class HubScreen extends GlassScreen {
             for (int i = 0; i < 3; i++) box(nx + 5, edge - 3.5f + i * 3, i == 2 ? 6 : 10, 1.2f, 0.6f, Theme.text(), 0);
             if (hovered(x, y - 7, w, h + 7)) hint = says;
         }
+        if (hint == null && yart() && hovered(x, y, w, h)) hint = m.description;
         click(x, y, w, h, () -> toggle(m), configure);
     }
 

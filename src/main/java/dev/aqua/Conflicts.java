@@ -137,6 +137,9 @@ public final class Conflicts {
         tell("disabled", off);
     }
 
+    /** One visual took over from another that does the same. */
+    static void replaced(Module off, Module on) { NOTES.add(new Note("lock/same", off.title + " off • " + on.title + " does the same")); }
+
     static void tellSkipped(Map<Module, Module> refused) { tell("left off", refused); }
 
     /** Sums up which modules went off, each with the module that locks it. */

@@ -80,7 +80,7 @@ final class FeatureCards {
     private static String status(Features.Feature f) {
         Module m = f.module();
         if (m != null) {
-            if (m.isActive()) return Features.alone(m) ? "On by itself" : "On";
+            if (m.isActive()) return "On";
             return Conflicts.blocker(m) != null ? "Locked by " + Conflicts.blocker(m).title : Features.withheld(m) ? "Not in use" : "Off";
         }
         if (f.element() != null) return Features.shown(f.element()) ? "HUD element, on" : "HUD element, off";
