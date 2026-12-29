@@ -36,6 +36,15 @@ abstract class HudVisual extends Visual {
         homeY = y;
     }
 
+    /** Where a part of ours would be. */
+    void home(HudVisual part) { home(part.homeX, part.homeY); }
+
+    /** Whether there is anything of it on the HUD while it is on, see Merged. */
+    boolean shows() { return true; }
+
+    /** Makes it so. */
+    void appear() {}
+
     /** Its place, for those that HudOverlay.Widget does not name one by one. */
     Config.HudWidget place() {
         Config.HudWidget place = Config.data.hud.widgets.get(name);
@@ -203,14 +212,15 @@ final class TotemCounter extends HudVisual {
     }
 }
 
-final class Direction extends HudVisual {
+/** One of the styles of Direction. */
+final class Heading extends HudVisual {
     private static final float H = 28;
     private static final String[] POINTS = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
 
     private final Setting<Boolean> angles = flag("angles", "Show yaw and pitch in degrees.", true);
     private final Setting<Boolean> axis = flag("axis", "Show which coordinate grows ahead of you.", true);
 
-    Direction() { super("direction", "Shows where you are looking."); }
+    Heading() { super("direction", "Shows where you are looking."); }
 
     /** The last text and what it was made of: it is asked for twice a frame and changes far less often. */
     private String said = "";

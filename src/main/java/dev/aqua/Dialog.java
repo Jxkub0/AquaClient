@@ -39,8 +39,6 @@ abstract class Dialog {
     /** Asks for the name of a file before anything is written. */
     static final class FileName extends Dialog {
         private final Share.Kind kind;
-        /** The name that was already taken when Save was pressed. */
-        private String taken = "";
         private String problem = "";
 
         FileName(Share.Kind kind) { this.kind = kind; }
@@ -53,12 +51,9 @@ abstract class Dialog {
             s.fitted("Saving your " + kind.label + " as a .txt file", 644, y + 54, 14, Theme.dim(), 400);
             s.field(s.fileName, "File name...", 448, y + 74, 336, 36, 16);
             s.text(".txt", 794, y + 92, 16, Theme.dim());
-            String name = s.fileName.getValue().strip();
-            boolean overwrite = !taken.isEmpty() && taken.equalsIgnoreCase(name);
-            s.fitted(overwrite ? name + ".txt already exists. Save again to replace it." : !problem.isEmpty() ? problem
-                : "Goes into config/aqua_client_exports", 644, y + 126, 13, overwrite || !problem.isEmpty() ? Theme.AMBER : Theme.faint(), 400);
+            s.fitted(!problem.isEmpty() ? problem : "Goes into config/aqua_client_exports", 644, y + 126, 13, !problem.isEmpty() ? Theme.AMBER : Theme.faint(), 400);
             s.button(448, y + 150, 190, 34, "Cancel", false, s::closeDialog);
-            s.button(650, y + 150, 190, 34, overwrite ? "Replace" : "Save .txt", true, () -> enter(s));
+            s.button(650, y + 150, 190, 34, "Save .txt", true, () -> enter(s));
         }
 
         @Override
@@ -69,12 +64,77 @@ abstract class Dialog {
                 problem = name.isEmpty() ? "Type a name first" : "Use letters, numbers, spaces, - and _";
                 return;
             }
-            if (Share.exists(name) && !taken.equalsIgnoreCase(name)) {
-                taken = name;
+            Share.Saved taken = Share.taken(name);
+            if (taken != null) {
+                s.ask(new Overwrite(kind, taken));
                 return;
             }
-            Share.save(name, kind);
+            Share.save(name, kind, false);
             s.closeDialog();
+        }
+    }
+
+    /** There already is a file of that name: nothing is written over without a yes. */
+    static final class Overwrite extends Dialog {
+        private final Share.Kind kind;
+        private final Share.Saved file;
+
+        Overwrite(Share.Kind kind, Share.Saved file) {
+            this.kind = kind;
+            this.file = file;
+        }
+
+        @Override
+        void draw(HubScreen s) {
+            float y = pane(s, 480, 178, "Replace This File?");
+            s.icon("Warning", 432, y + 28, Theme.AMBER);
+            s.fitted("\"" + file.name() + ".txt\" already exists" + (file.at() == 0 ? "" : ", saved " + SharePanel.when(file.at())), 644, y + 60, 15, Theme.text(), 440);
+            s.fitted("What is in it now can't be brought back", 644, y + 82, 13, Theme.dim(), 440);
+            s.button(424, y + 122, 140, 34, "Cancel", false, s::closeDialog);
+            s.button(574, y + 122, 140, 34, "Other Name", true, () -> s.ask(new FileName(kind)));
+            s.button(724, y + 122, 140, 34, "Replace", false, () -> {
+                Share.save(file.name(), kind, true);
+                s.closeDialog();
+            });
+        }
+
+        /** Return is the careful answer. */
+        @Override void enter(HubScreen s) { s.ask(new FileName(kind)); }
+    }
+
+    /** The last states of all settings, each one click away. */
+    static final class History extends Dialog {
+        History() { Backups.refresh(); }
+
+        @Override
+        void draw(HubScreen s) {
+            float w = 600, x = 644 - w / 2 + 20, y = pane(s, w, 404, "Backup History");
+            s.fitted("Kept by itself: the last " + Backups.KEEP + " states of all your settings, before anything replaces them", 644, y + 54, 13, Theme.dim(), w - 40);
+            List<Backups.Backup> all = Backups.all;
+            for (int i = 0; i < Backups.KEEP; i++) {
+                float at = y + 76 + i * 52;
+                if (i >= all.size()) {
+                    s.box(x, at, w - 40, 45, 12, 0, Theme.alpha(Theme.edge(), 0.5f));
+                    continue;
+                }
+                Backups.Backup b = all.get(i);
+                String when = SharePanel.when(b.at());
+                s.box(x, at, w - 40, 45, 12, Theme.pill(), Theme.edge());
+                s.line(when, x + 14, at + 15, 15, Theme.text(), 380);
+                s.line(b.why() + " • " + ago(b.at()), x + 14, at + 32, 12, Theme.dim(), 380);
+                s.button(x + w - 40 - 124, at + 7, 114, 31, "Restore", false, () -> {
+                    s.closeDialog();
+                    Backups.restore(b, when);
+                });
+            }
+            if (all.isEmpty()) s.centered("Nothing yet: the first one is made when the game starts", 644, y + 206, 14, Theme.faint());
+            s.button(x, y + 350, 274, 34, "Back Up Now", false, () -> Backups.keep("hand"));
+            s.button(x + 286, y + 350, 274, 34, "Close", true, s::closeDialog);
+        }
+
+        private static String ago(long at) {
+            long minutes = Math.max(0, System.currentTimeMillis() - at) / 60_000;
+            return minutes < 1 ? "just now" : minutes < 60 ? minutes + " min ago" : minutes < 2880 ? minutes / 60 + " h ago" : minutes / 1440 + " days ago";
         }
     }
 

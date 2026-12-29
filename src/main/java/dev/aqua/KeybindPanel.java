@@ -43,6 +43,7 @@ final class KeybindPanel {
         List<Entry> out = new ArrayList<>();
         String yields = AquaMenu.yields();
         ours(out, q, "Aqua Menu", yields == null ? "Aqua Client • opens and closes it" : "Off: " + yields + " has this key", AquaMenu.KEY);
+        ours(out, q, "Quick Search", "Aqua Client • in every menu of ours", QuickSearch.KEY);
         ours(out, q, "Panic Key", "Aqua Client • hides everything", Panic.KEY);
         Modules.get().getAll().stream()
             .filter(m -> showAll || m.keybind.isSet())

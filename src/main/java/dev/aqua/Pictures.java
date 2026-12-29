@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -60,7 +61,10 @@ final class Pictures {
         }
     }
 
-    private final Map<Path, Picture> all = new HashMap<>();
+    /** Where a picture comes from that is not a file; it says how large it was there in p. */
+    interface Source { NativeImage read(Picture p) throws IOException, InterruptedException; }
+
+    private final Map<Object, Picture> all = new HashMap<>();
     private final int mostW, mostH;
     private volatile long frame;
 
@@ -99,6 +103,28 @@ final class Pictures {
             all.put(file, p);
             p.seen = frame;
             READER.execute(() -> read(file, fresh));
+        }
+        p.seen = frame;
+        return p;
+    }
+
+    /** One from the network, known by its link. Each waits on a thread of its own. */
+    Picture of(String link, int kind, Source source) {
+        Object key = kind == 0 ? link : List.of(link, kind);
+        Picture p = all.get(key);
+        if (p == null) {
+            Picture fresh = p = new Picture();
+            all.put(key, p);
+            p.seen = frame;
+            AddonStore.run(() -> {
+                try {
+                    if (!fresh.gone) hand(fresh, source.read(fresh));
+                } catch (IOException | RuntimeException e) {
+                    fresh.problem = Disk.reason(e);
+                } catch (InterruptedException e) {
+                    fresh.problem = "stopped";
+                }
+            });
         }
         p.seen = frame;
         return p;
@@ -153,7 +179,10 @@ final class Pictures {
 
     /** Fits it into the box, in the middle, and fades it in. True once it is there. */
     boolean draw(Glass p, Path file, float x, float y, float w, float h, float ms) {
-        Picture pic = of(file);
+        return draw(p, of(file), x, y, w, h, ms);
+    }
+
+    boolean draw(Glass p, Picture pic, float x, float y, float w, float h, float ms) {
         if (pic.id == null) return false;
         pic.shown = Glass.ease(pic.shown, 1, ms * 1.5f);
         float k = Math.min(w / pic.w, h / pic.h);

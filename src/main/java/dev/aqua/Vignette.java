@@ -9,7 +9,6 @@ package dev.aqua;
 
 import meteordevelopment.meteorclient.events.packets.PacketEvent;
 import meteordevelopment.meteorclient.settings.Setting;
-import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,6 +19,7 @@ import net.minecraft.world.entity.EntityEvent;
 final class Vignette extends Visual {
     private static final long POP_NANOS = 1_400_000_000L;
     private static final Glass GLASS = new Glass();
+    private static Vignette live;
 
     private final Setting<Boolean> low = flag("low-health", "Glow while your health is low.", true);
     private final Setting<Double> below = number("below-hearts", "From how many hearts down.", 4, 0.5, 10);
@@ -35,6 +35,9 @@ final class Vignette extends Visual {
 
     Vignette() { super(Visuals.Group.FIRST_PERSON, "health-vignette", "A pulsing glow at the screen's edges on low health or a totem pop."); }
 
+    @Override public void onActivate() { live = this; }
+    @Override public void onDeactivate() { live = null; }
+
     /** On the network thread. */
     @EventHandler
     private void onPacket(PacketEvent.Receive event) {
@@ -43,8 +46,8 @@ final class Vignette extends Visual {
     }
 
     static void draw(GuiGraphicsExtractor graphics) {
-        Vignette own = Modules.get() == null ? null : Modules.get().get(Vignette.class);
-        if (own != null && own.isActive() && !hidden() && own.mc.player != null) own.paint(graphics);
+        Vignette own = live;
+        if (own != null && !hidden() && own.mc.player != null) own.paint(graphics);
     }
 
     private void paint(GuiGraphicsExtractor graphics) {

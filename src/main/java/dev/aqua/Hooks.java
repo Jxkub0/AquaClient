@@ -86,7 +86,6 @@ public final class Hooks {
         if (what != null) on.took(what, amount);
     }
 
-    public static boolean ownActionBar() { return ActionBarStyle.live != null && !Panic.hudHidden(); }
 
     // ---- particles ----
     /** How many of a particle there are to be; 1 for the usual. */

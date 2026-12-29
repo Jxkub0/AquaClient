@@ -7,16 +7,23 @@
  */
 package dev.aqua;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import meteordevelopment.meteorclient.MeteorClient;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
 import meteordevelopment.meteorclient.systems.hud.Hud;
@@ -86,6 +93,9 @@ final class Features {
         }
     }
 
+    /** How well something fits what was typed, 0 is best; -1 if it does not. */
+    static int rank(String typed, String title, String about) { return Query.of(typed).rank(plain(title), plain(about)); }
+
     /** The best matches first. */
     static List<Feature> find(String typed, boolean compatibleOnly) {
         Query q = Query.of(typed);
@@ -96,6 +106,11 @@ final class Features {
             int rank = q.rank(plain(m.title), plain(String.valueOf(m.description)));
             int name = q.rank(plain(m.name), "");
             if (name >= 0 && (rank < 0 || name < rank)) rank = name;
+            // Whoever knows it by the name it had before it became a part of this one.
+            for (String old : Merges.former(m.name)) {
+                int former = q.rank(old, "");
+                if (former >= 0 && (rank < 0 || former < rank)) rank = former;
+            }
             if (rank >= 0) ranks.put(m, rank);
         }
         // Yart's Gamma is what Meteor calls Fullbright.
@@ -200,12 +215,142 @@ final class Features {
     static boolean waiting(Feature f) { return f.addon != null && Config.data.featuresWaiting.contains(f.addon.key() + "/" + plain(f.title)); }
 
     /** Everything in the addon from now on. */
-    static void whole(String addon) {
-        Config.data.addonFeatures.remove(addon);
-        PARTIAL.values().remove(addon);
-        sort();
+    static void whole(String addon) { use(addon, null); }
+
+    /** Only these of its features, none for an empty set, all for null. What is not in use goes off right away. */
+    static void use(String key, Set<String> only) {
+        MeteorAddon addon = here().get(key);
+        if (only == null) {
+            Config.data.addonFeatures.remove(key);
+            PARTIAL.values().remove(key);
+        } else {
+            Config.data.addonFeatures.put(key, new LinkedHashSet<>(only));
+            if (addon != null) PARTIAL.put(addon, key);
+        }
+        settle();
         Config.save();
     }
+
+    private static void settle() {
+        sort();
+        for (Module m : List.copyOf(WITHHELD)) if (m.isActive()) {
+            Toasts.expectOff(m);
+            m.disable();
+        }
+    }
+
+    /** After other settings were loaded. */
+    static void sync() {
+        if (!started || Modules.get() == null) return;
+        PARTIAL.clear();
+        Map<String, MeteorAddon> here = here();
+        for (String key : Config.data.addonFeatures.keySet()) if (here.containsKey(key)) PARTIAL.put(here.get(key), key);
+        settle();
+    }
+
+    // ---- all addons ----
+    private static Map<String, MeteorAddon> here;
+    private static final Pattern LISTED = Pattern.compile("[a-z0-9_.-]+/[a-z0-9_.-]+");
+
+    /** Every addon that is loaded: by its place in the catalog if we downloaded it, otherwise by its mod id. */
+    static Map<String, MeteorAddon> here() {
+        if (here != null) return here;
+        Map<String, MeteorAddon> found = new LinkedHashMap<>();
+        for (EntrypointContainer<MeteorAddon> container : FabricLoader.getInstance().getEntrypointContainers("meteor", MeteorAddon.class)) {
+            String id = container.getProvider().getMetadata().getId();
+            if (id.equals("aquaclient") || id.equals("meteor-client")) continue;
+            String key = "mod:" + id;
+            ModOrigin origin = container.getProvider().getOrigin();
+            if (origin.getKind() == ModOrigin.Kind.PATH) for (Path path : origin.getPaths()) {
+                String listed = AddonStore.keyOf(path.getFileName().toString());
+                if (listed != null) key = listed;
+            }
+            found.put(key, container.getEntrypoint());
+        }
+        return here = found;
+    }
+
+    /** What we know an addon of the catalog by if it is loaded, however it got here; otherwise its place in the catalog. */
+    static String key(AddonStore.Addon a) {
+        if (here().containsKey(a.key())) return a.key();
+        for (Map.Entry<String, MeteorAddon> e : here().entrySet()) if (a.name().equalsIgnoreCase(e.getValue().name)) return e.getKey();
+        return a.key();
+    }
+
+    static MeteorAddon loaded(AddonStore.Addon a) { return here().get(key(a)); }
+
+    /** Whether others could get it, too. */
+    static boolean listed(String key) { return LISTED.matcher(key).matches(); }
+
+    /** For profiles and codes: which addons there are and how much of each is in use. */
+    static JsonObject addons(boolean shared) {
+        JsonObject out = new JsonObject();
+        here().forEach((key, addon) -> {
+            if (shared && !listed(key)) return;
+            JsonObject o = new JsonObject();
+            o.addProperty("name", addon.name);
+            Set<String> only = chosen(key);
+            o.addProperty("enabled", only == null || !only.isEmpty());
+            if (only != null && !only.isEmpty()) {
+                JsonArray names = new JsonArray();
+                only.forEach(names::add);
+                o.add("features", names);
+            }
+            out.add(key, o);
+        });
+        return out;
+    }
+
+    /** One that a profile or a code has and this computer has not. only: see use. */
+    record Missing(String key, String name, Set<String> only) {}
+
+    static volatile List<Missing> missing = List.of();
+
+    /** Null for the whole addon. Files can be edited by hand and codes come from others: nothing here is taken as it is. */
+    private static Set<String> only(JsonObject o) {
+        if (!(o.get("enabled") instanceof JsonPrimitive on) || on.getAsBoolean()) {
+            if (!(o.get("features") instanceof JsonArray names)) return null;
+            Set<String> only = new LinkedHashSet<>();
+            for (JsonElement e : names) if (e.isJsonPrimitive() && only.size() < 500) only.add(plain(e.getAsString()));
+            only.remove("");
+            return only.isEmpty() ? null : only;
+        }
+        return Set.of();
+    }
+
+    /** Puts the addons to use as they were; those that came later stay as they are. Says how many are not here. */
+    static int apply(JsonObject addons) {
+        List<Missing> not = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> e : addons.entrySet()) {
+            if (!(e.getValue() instanceof JsonObject o)) continue;
+            Set<String> only = only(o);
+            if (here().containsKey(e.getKey())) {
+                if (!Objects.equals(only, chosen(e.getKey()))) use(e.getKey(), only);
+            } else if (listed(e.getKey()) && (only == null || !only.isEmpty()) && !AddonStore.installed.containsKey(e.getKey()))
+                not.add(new Missing(e.getKey(), o.get("name") instanceof JsonPrimitive name ? AddonStore.plain(name.getAsString()) : e.getKey(), only));
+        }
+        missing = List.copyOf(not);
+        return not.size();
+    }
+
+    /** Gets one that is missing, and then only for what it was used for. */
+    static void fetch(Missing m, AddonStore.Addon a) {
+        AddonStore.download(a, () -> use(a.key(), m.only));
+    }
+
+    static void compare(JsonObject addons, List<Share.Change> out) {
+        for (Map.Entry<String, JsonElement> e : addons.entrySet()) {
+            if (!(e.getValue() instanceof JsonObject o)) continue;
+            Set<String> next = only(o);
+            MeteorAddon addon = here().get(e.getKey());
+            String name = "Addon • " + (addon != null ? addon.name : o.get("name") instanceof JsonPrimitive n ? AddonStore.plain(n.getAsString()) : e.getKey());
+            if (addon == null) {
+                if (listed(e.getKey())) out.add(new Share.Change(name, "not installed", says(next)));
+            } else if (!Objects.equals(next, chosen(e.getKey()))) out.add(new Share.Change(name, says(chosen(e.getKey())), says(next)));
+        }
+    }
+
+    static String says(Set<String> only) { return only == null ? "all of it" : only.isEmpty() ? "off" : only.size() == 1 ? "1 feature" : only.size() + " features"; }
 
     /** The features that were chosen from this addon, or null if it is used as a whole. */
     static Set<String> chosen(String addon) { return Config.data.addonFeatures.get(addon); }
@@ -255,7 +400,7 @@ final class Features {
     private static void start() {
         Config.Data d = Config.data;
         if (d.addonFeatures.isEmpty() && d.featuresWaiting.isEmpty()) return;
-        Map<String, MeteorAddon> here = loaded();
+        Map<String, MeteorAddon> here = here();
         d.addonFeatures.keySet().forEach(key -> { if (here.containsKey(key)) PARTIAL.put(here.get(key), key); });
         sort();
         boolean changed = false;
@@ -288,19 +433,5 @@ final class Features {
         // Better all of it than none.
         String key = PARTIAL.get(addon);
         if (key != null && Config.data.addonFeatures.get(key).size() <= 1) whole(key);
-    }
-
-    /** The addons that were downloaded for a feature, by their place in the catalog. */
-    private static Map<String, MeteorAddon> loaded() {
-        Set<String> keys = new LinkedHashSet<>(Config.data.addonFeatures.keySet());
-        for (String wish : Config.data.featuresWaiting) keys.add(wish.substring(0, Math.max(0, wish.lastIndexOf('/'))));
-        Map<String, MeteorAddon> found = new HashMap<>();
-        for (EntrypointContainer<MeteorAddon> container : FabricLoader.getInstance().getEntrypointContainers("meteor", MeteorAddon.class)) {
-            ModOrigin origin = container.getProvider().getOrigin();
-            if (origin.getKind() != ModOrigin.Kind.PATH) continue;
-            for (Path path : origin.getPaths())
-                for (String key : keys) if (AddonStore.isJarOf(key, path.getFileName().toString())) found.put(key, container.getEntrypoint());
-        }
-        return found;
     }
 }

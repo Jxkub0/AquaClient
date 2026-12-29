@@ -15,6 +15,15 @@ Every release is exactly one step of `+0.0.1` after the one before it, and 9 rol
 
 From 1.2.2 on the published numbers go on in steps of `+0.0.1`.
 
+## 1.2.7
+- Addon browser: a click on an addon opens its preview sheet with icon, stars, downloads, screenshots from its page, every feature by category (each with its own "only this one" button), and notes about conflicts or a missing 26.3 jar. The pictures are only loaded while you look at them.
+- Mod Hub: 47 entries that did the same as another are now part of it, as a style or a switch. 288 entries instead of 335, nothing lost: what you had on, its options, its key and its place move over by themselves. Searching the old names still finds them.
+- Profiles also remember which addons and single features are in use. "Share" copies a profile as a code, "Import Share Code" loads one; addons you don't have are offered for download.
+- Addon updates: a cyan dot on the Mod Hub button says that there is a newer 26.3 release. "Update" is in the preview sheet, "Update All" above the list. It asks at most every six hours, and only while one of our menus opens.
+- Settings > Theme: a live preview of a HUD pill, a button and a chat line, a slider for the edge light, and Glass Quality.
+- Ctrl+K in the Aqua Menu, the ClickGUI or the Mod Hub searches modules, mods, addons and their features, settings pages and HUD elements at once. The key can be changed in Settings > Keybinds.
+- Settings > Share & Backup > Backup History: the last five states of all your settings, kept by themselves, each with Restore. A file that already exists is only replaced after you say so.
+
 ## 1.2.6
 - Aqua Menu: Right Ctrl opens three glass buttons in the middle of the screen, for the Mod Hub, the Module Selector and the Settings. The key is on top of the list in Settings > Keybinds; if something else has Right Ctrl already, that keeps it until you pick a key.
 - Its title, tagline, status and hint can say whatever you like, with size, alignment, glow and color, or be hidden. `{name}`, `{fps}`, `{time}`, `{server}` and others are filled in.

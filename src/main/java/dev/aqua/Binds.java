@@ -64,6 +64,8 @@ final class Binds {
         if (!wanted.hasMods() && wanted.key.getName().equals(KeyBinds.OPEN_GUI.saveString())) return new Use("Open Menu", null);
         if (target != Panic.KEY && Panic.KEY.isSet() && !wanted.hasMods() && Panic.KEY.key.equals(wanted.key)) return new Use("Panic Key", Panic.KEY);
         if (target != AquaMenu.KEY && AquaMenu.KEY.isSet() && !wanted.hasMods() && AquaMenu.KEY.key.equals(wanted.key)) return new Use("Aqua Menu", AquaMenu.KEY);
+        // It only works in our menus, where no module listens.
+        if (target == QuickSearch.KEY) return null;
         for (Module m : Modules.get().getAll())
             if (m.keybind != target && m.keybind.isSet() && Visuals.available(m) && m.keybind.toString().equals(wanted.toString()))
                 return new Use(m.title, m.keybind);
@@ -71,7 +73,7 @@ final class Binds {
     }
 
     /** What has to be told once a key of ours has changed; null for that of a module. */
-    static Runnable then(Keybind bind) { return bind == Panic.KEY ? Panic::rebound : bind == AquaMenu.KEY ? AquaMenu::rebound : null; }
+    static Runnable then(Keybind bind) { return bind == Panic.KEY ? Panic::rebound : bind == AquaMenu.KEY ? AquaMenu::rebound : bind == QuickSearch.KEY ? QuickSearch::rebound : null; }
 
     interface Told { void bind(String what, String key, boolean on); }
 
@@ -79,6 +81,7 @@ final class Binds {
     static void each(Told to) {
         to.bind("Open Menu", KeyBinds.OPEN_GUI.getTranslatedKeyMessage().getString(), true);
         if (AquaMenu.KEY.isSet() && AquaMenu.yields() == null) to.bind("Aqua Menu", AquaMenu.KEY.toString(), true);
+        if (QuickSearch.KEY.isSet()) to.bind("Quick Search", QuickSearch.KEY.toString(), true);
         if (Panic.KEY.isSet()) to.bind("Panic" + Panic.guarded(), Panic.KEY.toString(), true);
         List<Module> all = new ArrayList<>(Modules.get().getAll());
         all.sort(java.util.Comparator.comparing(m -> m.title));

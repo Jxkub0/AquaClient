@@ -10,12 +10,14 @@ package dev.aqua;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.aqua.mixin.ActionBarAccessor;
 import dev.aqua.mixin.OverlayAccessor;
 import dev.aqua.mixin.SpriteContentsAccessor;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
 import meteordevelopment.meteorclient.events.world.TickEvent;
+import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
@@ -31,6 +33,7 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.food.FoodData;
@@ -404,7 +407,31 @@ abstract class HudTweak extends Tweak {
 }
 
 final class ActionBarTweaks extends HudTweak {
+    private static final Glass GLASS = new Glass();
+    private final Setting<Boolean> glass = flag("glass-style", "In the letters of this client instead of the game's.", false);
+    private final Setting<Boolean> pane = options().add(new BoolSetting.Builder().name("pane").description("A pane of glass behind it.").defaultValue(true).visible(glass::get).build());
+    private final Setting<Boolean> shadow = options().add(new BoolSetting.Builder().name("shadow").description("A shadow under the letters.").defaultValue(true).visible(glass::get).build());
+
     ActionBarTweaks() { super(0, "action-bar", "the line above the hotbar", 0.5f, 1, -68); }
+
+    @Override void draw(GuiGraphicsExtractor g, Runnable vanilla) { super.draw(g, glass.get() ? () -> line(g) : vanilla); }
+
+    private void line(GuiGraphicsExtractor g) {
+        ActionBarAccessor bar = (ActionBarAccessor) mc.gui.hud;
+        Component says = bar.aqua$left() > 0 ? bar.aqua$message() : null;
+        float seen = Math.min(1, bar.aqua$left() / 15f);
+        if (says == null || seen <= 0.03f) return;
+        FormattedCharSequence letters = VanillaGlass.lettering(says.getVisualOrderText());
+        float w = mc.font.width(letters), x = (g.guiWidth() - w) / 2f, y = g.guiHeight() - 68;
+        GLASS.g = g;
+        GLASS.alpha = seen;
+        if (pane.get()) HudVisual.panel(GLASS, x - 9, y - 9, w + 18, 18, 9);
+        GLASS.alpha = 1;
+        g.pose().pushMatrix();
+        g.pose().translate(x, y - 4);
+        g.text(mc.font, letters, 0, 0, Theme.alpha(Theme.text(), seen), shadow.get());
+        g.pose().popMatrix();
+    }
 }
 
 final class BossBarTweaks extends HudTweak {

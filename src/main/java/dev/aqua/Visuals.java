@@ -70,7 +70,7 @@ public final class Visuals {
     private Visuals() {}
 
     static void register() {
-        OWN.addAll(List.of(new Keystrokes(), new InventoryView(), new TotemCounter(), new Direction(), new Hotkeys(),
+        OWN.addAll(List.of(new Keystrokes(), new InventoryView(), new TotemCounter(), new Heading(), new Hotkeys(),
             new JumpRings(), new TargetHalo(), new LightTrail(), new HitSparks(),
             new CustomFov(), new LowFire(), new Crosshair(), new Vignette(),
             new Fireflies(), new Drift(), new ColorGrading(), new MotionBlur(), new MusicHud(), new DiscordPresence()));
@@ -95,6 +95,7 @@ public final class Visuals {
         OWN.addAll(WorldSet.all());
         OWN.addAll(InventorySet.all());
         OWN.addAll(CameraSet.all());
+        Merger.merge(OWN);
         OWN.addAll(Nova.create());
         for (Visual v : OWN) {
             // Meteor would drop its own module for ours, and whoever asks for that one crashes. Its Discord presence is meant to go.
@@ -139,7 +140,7 @@ public final class Visuals {
     /** Null for what belongs to both: the HUD, Discord and those Meteor modules that Yart has no version of. */
     static VisualSource sourceOf(Module m) {
         if (m instanceof Nova) return VisualSource.YART;
-        if (m instanceof Visual own && own.common() || m instanceof DiscordPresence || m instanceof Crosshair || m instanceof Vignette) return null;
+        if (m instanceof Visual own && own.common() || m instanceof DiscordPresence || m instanceof Crosshair) return null;
         return m instanceof Visual || SAME.containsKey(m.name) || m.name.equals("esp") ? VisualSource.METEOR : null;
     }
 
@@ -252,6 +253,7 @@ public final class Visuals {
         if (sums == null) {
             sums = new int[OWN.size()];
             if (Config.outdated) Config.save();
+            Backups.keep("start");
         }
         for (int i = 0; i < 7; i++) {
             int next = ++ticks % OWN.size(), sum = sum(OWN.get(next));

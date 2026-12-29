@@ -248,5 +248,15 @@ public final class AquaMenu {
         float px = Math.min(20, h * 0.36f), wide = Math.min(s.textWidth(name, px), w - 74), left = x + (w - wide - 28) / 2;
         s.at(0, 0, left, y + h / 2, 1.25f, () -> s.icon(icon, 0, 0, Theme.text()));
         s.label(name, left + 28, y + h / 2, px, Theme.text(), w - 74);
+        if (b.opens == Config.Opens.MOD_HUB && !AddonUpdates.ready.isEmpty()) dot(s, x + w - r * 0.55f, y + r * 0.55f);
+    }
+
+    /** There is something new behind this button. */
+    static void dot(GlassScreen s, float cx, float cy) {
+        float breath = Glass.still() ? 1 : 0.8f + 0.2f * (float) Math.sin(System.currentTimeMillis() % 100_000 / 420.0);
+        int cyan = Theme.accent(Config.Accent.CYAN);
+        s.glass.orb(cx, cy, 13 * breath, cyan);
+        s.glow(cx - 4, cy - 4, 8, 8, 4, cyan);
+        s.box(cx - 4, cy - 4, 8, 8, 4, Theme.alpha(cyan, 0.95f), Theme.alpha(Theme.WHITE, 0.8f));
     }
 }

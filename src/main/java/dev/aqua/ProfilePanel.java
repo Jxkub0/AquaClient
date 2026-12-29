@@ -64,12 +64,16 @@ final class ProfilePanel {
         s.line(typed.isEmpty() && !focused ? "New profile name..." : typed + (focused ? "|" : ""), 154, 318, 16,
             typed.isEmpty() && !focused ? Theme.faint() : Theme.text(), 576);
         boolean overwrite = confirming.startsWith("save:");
-        s.button(756, 300, 390, 36, overwrite ? "Confirm Overwrite" : "Save Current", overwrite, () -> save(field));
+        s.button(756, 300, 190, 36, overwrite ? "Confirm Overwrite" : "Save Current", overwrite, () -> save(field));
+        s.button(956, 300, 190, 36, "Import Share Code", false, () -> {
+            confirming = "";
+            Share.paste(Dialog.preview(s));
+        });
 
         String banner = ProfileStore.notice;
         if (overwrite) banner = "\"" + confirming.substring(5) + "\" already exists. Click again to replace it.";
         else if (!confirming.isEmpty()) banner = "This cannot be undone. Click Confirm to delete \"" + confirming.substring(7) + "\".";
-        if (banner.isEmpty()) banner = "Saves module toggles, keybinds, visuals, favorites, tab overrides, and UI and HUD settings";
+        if (banner.isEmpty()) banner = "Saves modules, keybinds, Mod Hub mods, addons and single features, favorites, UI and HUD • Share copies it as a code without private data";
         s.fitted(banner, 644, 358, 14, Theme.dim(), 980);
 
         List<ProfileStore.Profile> all = ProfileStore.profiles;
@@ -83,30 +87,34 @@ final class ProfilePanel {
     private void card(HubScreen s, EditBox field, ProfileStore.Profile p, float y) {
         boolean readable = p.active() >= 0;
         s.box(142, y, 1004, 48, 12, Theme.pill(), Theme.specular());
-        s.line(p.name(), 158, y + 16, 17, readable ? Theme.text() : Theme.faint(), 510);
-        s.line((readable ? p.active() + (p.active() == 1 ? " module on" : " modules on") : "Unreadable file")
-            + " • " + DATE.format(Instant.ofEpochMilli(p.saved())), 158, y + 35, 13, Theme.dim(), 510);
+        s.line(p.name(), 158, y + 16, 17, readable ? Theme.text() : Theme.faint(), 460);
+        s.line((readable ? p.active() + (p.active() == 1 ? " module on" : " modules on") + (p.addons() == 0 ? "" : " • " + p.addons() + (p.addons() == 1 ? " addon" : " addons")) : "Unreadable file")
+            + " • " + DATE.format(Instant.ofEpochMilli(p.saved())), 158, y + 35, 13, Theme.dim(), 460);
         // Picking a profile puts its name in the box, ready to save over.
-        s.click(142, y, 540, 48, () -> field.setValue(p.name()));
+        s.click(142, y, 490, 48, () -> field.setValue(p.name()));
         if (readable) {
             int servers = 0;
             for (String on : Config.data.serverProfiles.values()) if (on.equalsIgnoreCase(p.name())) servers++;
-            s.button(690, y + 9, 118, 30, servers == 0 ? "Auto-Load..." : servers == 1 ? "On 1 server" : "On " + servers + " servers", servers > 0, () -> {
+            s.button(640, y + 9, 112, 30, servers == 0 ? "Auto-Load..." : servers == 1 ? "On 1 server" : "On " + servers + " servers", servers > 0, () -> {
                 confirming = "";
                 s.serverList.setValue(String.join(", ", Dialog.Servers.of(p.name())));
                 s.ask(new Dialog.Servers(p.name()));
             });
-            s.button(816, y + 9, 96, 30, "Load", false, () -> {
+            s.button(760, y + 9, 80, 30, "Load", false, () -> {
                 confirming = "";
                 ProfileStore.load(p.name());
             });
-            s.button(920, y + 9, 110, 30, "Duplicate", false, () -> {
+            s.button(848, y + 9, 80, 30, "Share", false, () -> {
+                confirming = "";
+                ProfileStore.share(p.name());
+            });
+            s.button(936, y + 9, 100, 30, "Duplicate", false, () -> {
                 confirming = "";
                 ProfileStore.duplicate(p.name());
             });
         }
         boolean asking = confirming.equals("delete:" + p.name());
-        s.button(1038, y + 9, 96, 30, asking ? "Confirm" : "Delete", asking, () -> {
+        s.button(1044, y + 9, 90, 30, asking ? "Confirm" : "Delete", asking, () -> {
             if (confirmed("delete:" + p.name())) {
                 ProfileStore.delete(p.name());
                 Config.data.serverProfiles.values().removeIf(p.name()::equalsIgnoreCase);

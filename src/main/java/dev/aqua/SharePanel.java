@@ -21,6 +21,8 @@ final class SharePanel {
     private int row, maxRow;
     private String confirming = "";
 
+    static String when(long at) { return DATE.format(Instant.ofEpochMilli(at)); }
+
     void scroll(int step) { row = Math.clamp(row + step, 0, maxRow); }
 
     void leave() { confirming = ""; }
@@ -37,7 +39,8 @@ final class SharePanel {
 
         s.button(142, 432, 326, 36, "Import Code From Clipboard", true, () -> Share.paste(Dialog.preview(s)));
         s.button(481, 432, 326, 36, "Undo Last Import", false, Share::undo);
-        s.button(820, 432, 326, 36, "Refresh Files", false, Share::refresh);
+        s.button(820, 432, 200, 36, "Backup History", false, () -> s.ask(new Dialog.History()));
+        s.button(1030, 432, 116, 36, "Refresh", false, Share::refresh);
         s.fitted(!confirming.isEmpty() ? "Click Confirm to delete " + confirming + ".txt" : !Share.notice.isEmpty() ? Share.notice
             : Share.undoable() ? "Undo Last Import brings back what you had before it" : "Every import first shows what it would change", 644, 486, 13, Theme.dim(), 980);
 

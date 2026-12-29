@@ -59,7 +59,7 @@ final class Share {
     private static final int MOST = 8 << 20;
     private static final Pattern CODE = Pattern.compile("AQUA(CFG|HUD|BAK)1:([A-Za-z0-9_\\-=\\s]+)");
     /** The only settings of ours that go into a share code. Nothing about you, your servers or your keys. */
-    private static final Set<String> SHARED = Set.of("glassStyle", "themeMode", "accent", "accentA", "accentB", "themePreset", "glassOpacity",
+    private static final Set<String> SHARED = Set.of("glassStyle", "themeMode", "accent", "accentA", "accentB", "themePreset", "glassOpacity", "glassEdge",
         "buttonSize", "cornerRounding", "blurDepth", "fontSize", "animationSpeed", "animatedOrbs", "transitions", "reduceMotion",
         "layout", "custom", "uiScale", "spacing", "tabColumns", "hud", "favorites", "tabOverrides", "visualSource", "standalone", "hideSourceSwitch",
         "pairLayouts", "themeLayouts", "glassUi", "glassContainers", "glassHotbar", "glassTooltips", "glassBossBar", "glassTabList", "glassChat",
@@ -93,10 +93,8 @@ final class Share {
             return root;
         }
         JsonObject settings = Config.everything();
-        if (kind == Kind.CONFIG) {
-            settings.keySet().retainAll(SHARED);
-
-        } else settings.remove("setupCompleted");
+        if (kind == Kind.CONFIG) settings.keySet().retainAll(SHARED);
+        else settings.remove("setupCompleted");
         root.add("settings", settings);
         JsonObject modules = new JsonObject();
         for (Module m : Modules.get().getAll()) {
@@ -119,6 +117,34 @@ final class Share {
             modules.add(m.name, o);
         }
         root.add("modules", modules);
+        root.add("addons", Features.addons(kind == Kind.CONFIG));
+        return root;
+    }
+
+    /** What of a saved profile may be shared: no keys, no texts, nothing of the settings beyond those that a code may hold. */
+    static JsonObject shared(JsonObject profile) {
+        JsonObject root = new JsonObject(), modules = new JsonObject(), from = profile.getAsJsonObject("modules");
+        root.addProperty("format", 1);
+        JsonObject settings = profile.get("settings") instanceof JsonObject s ? s.deepCopy() : new JsonObject(), visuals = settings.get("visuals") instanceof JsonObject v ? v : new JsonObject();
+        settings.keySet().retainAll(SHARED);
+        root.add("settings", settings);
+        for (Module m : Modules.get().getAll()) {
+            if (!m.serialize || !(from.get(m.name) instanceof JsonObject was)) continue;
+            JsonObject o = new JsonObject(), options = new JsonObject();
+            // A profile only has the options of our own modules.
+            if (visuals.get(m.name) instanceof JsonObject all && all.get("settings") instanceof JsonObject given)
+                for (SettingGroup group : m.settings)
+                    for (Setting<?> s : group) if (given.has(s.name) && shareable(m, s)) options.add(s.name, given.get(s.name));
+            boolean active = ProfileStore.flag(was, "active");
+            if (!active && options.isEmpty()) continue;
+            o.addProperty("active", active);
+            o.add("settings", options);
+            modules.add(m.name, o);
+        }
+        root.add("modules", modules);
+        JsonObject addons = new JsonObject();
+        if (profile.get("addons") instanceof JsonObject all) all.entrySet().forEach(e -> { if (Features.listed(e.getKey())) addons.add(e.getKey(), e.getValue()); });
+        root.add("addons", addons);
         return root;
     }
 
@@ -142,10 +168,12 @@ final class Share {
     }
 
     // ---- codes ----
-    static String code(Kind kind) {
+    static String code(Kind kind) { return code(kind, pack(kind)); }
+
+    private static String code(Kind kind, JsonObject root) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (DeflaterOutputStream deflate = new DeflaterOutputStream(out)) {
-            deflate.write(pack(kind).toString().getBytes(StandardCharsets.UTF_8));
+            deflate.write(root.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
@@ -162,7 +190,8 @@ final class Share {
             Base64.getUrlDecoder().decode(code.group(2).replaceAll("\\s", ""))))) {
             byte[] json = in.readNBytes(MOST + 1);
             if (json.length > MOST) throw new IOException("The code is too large");
-            JsonObject root = JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject root = JsonParser.parseString(Config.renamed(new String(json, StandardCharsets.UTF_8))).getAsJsonObject();
+            if (kind != Kind.HUD) Merges.migrate(root.get("settings") instanceof JsonObject settings ? settings : null, root.get("modules") instanceof JsonObject modules ? modules : null);
             // Whatever it claims: a code from somebody else only gets to touch what a code may hold.
             if (kind == Kind.CONFIG && root.get("settings") instanceof JsonObject settings) settings.keySet().retainAll(SHARED);
             return new Parcel(kind, root, from, List.of());
@@ -170,6 +199,9 @@ final class Share {
             throw new IOException("The code is damaged or incomplete", e);
         }
     }
+
+    /** As it would be read back. */
+    static JsonObject parsed(JsonObject root) { return JsonParser.parseString(root.toString()).getAsJsonObject(); }
 
     // ---- what would change ----
     private static Parcel compared(Parcel p) {
@@ -207,6 +239,7 @@ final class Share {
                         else compare(m.title + " • " + s.title, now, next, out);
                     }
             }
+        if (p.root.get("addons") instanceof JsonObject addons) Features.compare(addons, out);
         out.sort(Comparator.comparing(Change::what, String.CASE_INSENSITIVE_ORDER));
         return new Parcel(p.kind, p.root, p.from, out);
     }
@@ -244,7 +277,11 @@ final class Share {
     }
 
     // ---- applying ----
-    static void apply(Parcel p) {
+    static void apply(Parcel p) { apply(p, true); }
+
+    /** keep: another backup first. */
+    static void apply(Parcel p, boolean keep) {
+        if (keep) Backups.keep("import");
         JsonObject old = pack(Kind.BACKUP);
         String outcome;
         if (p.kind == Kind.HUD) {
@@ -307,15 +344,30 @@ final class Share {
         files = List.copyOf(found);
     }
 
-    static boolean exists(String name) { return files.stream().anyMatch(f -> f.name.equalsIgnoreCase(name)); }
+    /** The file that would be replaced, or null. Looked for on the disk: it may have been put there a moment ago. */
+    static Saved taken(String name) {
+        for (Saved f : files) if (f.name.equalsIgnoreCase(name) && Files.exists(DIR.resolve(f.name + ".txt"))) return f;
+        Path file = DIR.resolve(name + ".txt");
+        try {
+            return Files.exists(file) ? new Saved(name, Files.getLastModifiedTime(file).toMillis()) : null;
+        } catch (IOException e) {
+            return new Saved(name, 0);
+        }
+    }
 
-    static void save(String name, Kind kind) {
-        String text = "Aqua Client " + version() + " • " + kind.label + "\n"
+    static String text(Kind kind, JsonObject root) {
+        return "Aqua Client " + version() + " • " + kind.label + "\n"
             + (kind == Kind.BACKUP ? "This is a full backup, with your servers and names in it. Keep it to yourself.\n" : "")
-            + "To use it: Settings > Share & Backup > Import, or put this file into config/aqua_client_exports.\n\n" + code(kind) + "\n";
+            + "To use it: Settings > Share & Backup > Import, or put this file into config/aqua_client_exports.\n\n" + code(kind, root) + "\n";
+    }
+
+    /** replace: somebody was asked and said yes; nothing is written over otherwise. */
+    static void save(String name, Kind kind, boolean replace) {
+        String text = text(kind, pack(kind));
         Config.io(() -> {
             try {
                 Files.createDirectories(DIR);
+                if (!replace && taken(name) != null) throw new IOException("there already is a file with that name");
                 Config.replace(DIR.resolve(name + ".txt"), text);
                 tell("Saved as " + name + ".txt", true);
             } catch (IOException e) {
@@ -355,6 +407,17 @@ final class Share {
         } catch (RuntimeException e) {
             System.err.println("[Aqua] import failed: " + e);
             tell("Nothing to import: the code is damaged", false);
+        }
+    }
+
+    /** A profile from its file. */
+    static void copy(JsonObject profile, String name) {
+        try {
+            Minecraft.getInstance().keyboardHandler.setClipboard(code(Kind.CONFIG, shared(profile)));
+            tell("Copied \"" + name + "\" as a share code", true);
+        } catch (RuntimeException e) {
+            System.err.println("[Aqua] profile not shared: " + e);
+            tell("That profile can't be shared", false);
         }
     }
 

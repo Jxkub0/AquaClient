@@ -40,7 +40,7 @@ final class ProfileStore {
     private static final Pattern RESERVED = Pattern.compile("(?i)con|prn|aux|nul|com\\d|lpt\\d");
 
     /** active is -1 if the file cannot be read. */
-    record Profile(String name, int active, long saved) {}
+    record Profile(String name, int active, int addons, long saved) {}
 
     static volatile List<Profile> profiles = List.of();
     static volatile String notice = "";
@@ -87,6 +87,7 @@ final class ProfileStore {
         root.addProperty("format", 1);
         root.add("settings", Config.snapshot());
         root.add("modules", modules());
+        root.add("addons", Features.addons(false));
         String json = new GsonBuilder().setPrettyPrinting().create().toJson(root);
         run("save", () -> {
             Files.createDirectories(DIR);
@@ -100,10 +101,20 @@ final class ProfileStore {
         run("load", () -> {
             JsonObject root = read(file(name));
             Minecraft.getInstance().execute(() -> {
+                Backups.keep("profile");
                 String outcome = apply(root, false);
                 Config.data.lastProfile = name;
                 tell("Loaded \"" + name + "\"" + outcome, Toasts.Kind.GOOD);
             });
+            return null;
+        });
+    }
+
+    /** Copies a profile as a share code: what is yours alone stays out of it. */
+    static void share(String name) {
+        run("share", () -> {
+            JsonObject root = read(file(name));
+            Minecraft.getInstance().execute(() -> Share.copy(root, name));
             return null;
         });
     }
@@ -134,6 +145,7 @@ final class ProfileStore {
         JsonElement root = JsonParser.parseString(Config.renamed(Files.readString(file)));
         if (!root.isJsonObject() || !(root.getAsJsonObject().get("modules") instanceof JsonObject))
             throw new IOException("Not an Aqua profile: " + file.getFileName());
+        Merges.migrate(root.getAsJsonObject().get("settings") instanceof JsonObject settings ? settings : null, root.getAsJsonObject().getAsJsonObject("modules"));
         return root.getAsJsonObject();
     }
 
@@ -143,14 +155,16 @@ final class ProfileStore {
             try (DirectoryStream<Path> dir = Files.newDirectoryStream(DIR, "*.json")) {
                 for (Path file : dir) {
                     String name = file.getFileName().toString();
-                    int active = 0;
+                    int active = 0, addons = 0;
                     try {
-                        for (Map.Entry<String, JsonElement> m : read(file).getAsJsonObject("modules").entrySet())
+                        JsonObject root = read(file);
+                        if (root.get("addons") instanceof JsonObject listed) addons = listed.size();
+                        for (Map.Entry<String, JsonElement> m : root.getAsJsonObject("modules").entrySet())
                             if (m.getValue() instanceof JsonObject o && flag(o, "active")) active++;
                     } catch (IOException | RuntimeException e) {
                         active = -1;
                     }
-                    found.add(new Profile(name.substring(0, name.length() - 5), active,
+                    found.add(new Profile(name.substring(0, name.length() - 5), active, addons,
                         Files.getLastModifiedTime(file).toMillis()));
                 }
             } catch (IOException | RuntimeException e) {
@@ -251,9 +265,11 @@ final class ProfileStore {
             System.err.println("[Aqua] profile settings skipped: " + e);
             failed++;
         }
+        int missing = root.get("addons") instanceof JsonObject addons ? Features.apply(addons) : 0;
         Toasts.rebase();
         Conflicts.tellSkipped(locked);
-        return (locked.isEmpty() ? "" : " • " + locked.size() + " locked left off")
+        return (missing == 0 ? "" : missing == 1 ? " • 1 addon is not installed" : " • " + missing + " addons are not installed")
+            + (locked.isEmpty() ? "" : " • " + locked.size() + " locked left off")
             + (failed == 0 ? "" : " • " + failed + " item(s) skipped, see log");
     }
 }

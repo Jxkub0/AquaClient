@@ -85,6 +85,32 @@ abstract class GlassScreen extends Screen {
         Toasts.draw(graphics, true);
     }
 
+    /** Once more as it was, below a screen that covers it: nothing in it reacts to the mouse. */
+    void behind(GuiGraphicsExtractor graphics) {
+        g = graphics;
+        glass.g = graphics;
+        last = System.nanoTime();
+        frameMs = 0;
+        opened = 1;
+        glass.alpha = 1;
+        scale = Math.min(width / 1288f, height / 724f) * zoom();
+        ox = (width - 1288 * scale) / 2;
+        oy = (height - 724 * scale) / 2;
+        mx = my = -100_000;
+        hits.clear();
+        g.pose().pushMatrix();
+        g.pose().translate(ox, oy);
+        g.pose().scale(scale, scale);
+        draw();
+        g.pose().popMatrix();
+    }
+
+    /** Whether the quick search may open on top of this one right now. */
+    boolean searchable() { return false; }
+
+    /** Gives back what is only needed while this screen can be seen. */
+    void release() {}
+
     /** Draws something laid out for another place: its x, y becomes toX, toY, and it grows by size. Clicks follow. */
     protected void at(float x, float y, float toX, float toY, float size, Runnable drawing) {
         float oldX = partX, oldY = partY, oldScale = partScale, oldMx = mx, oldMy = my;
@@ -152,6 +178,7 @@ abstract class GlassScreen extends Screen {
         if (vanillaBlur != null) minecraft.options.menuBackgroundBlurriness().set(vanillaBlur);
         vanillaBlur = null;
         Config.save();
+        Backups.later();
         super.removed();
     }
 

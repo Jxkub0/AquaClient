@@ -199,7 +199,7 @@ final class HudSet {
     }
 
     static List<HudVisual> all() {
-        return List.of(new PickupNotifier(), new ActionBarStyle(),
+        return List.of(new PickupNotifier(), 
             new Chip("biome-pill", 10, "The biome you are in, with its weather if you like.") {
                 private final Setting<Boolean> warmth = flag("temperature", "Add how warm it is.", true);
                 private final Setting<Boolean> falls = flag("downfall", "Add what falls from the sky there.", true);
@@ -528,50 +528,6 @@ final class PickupNotifier extends HudVisual {
 }
 
 /** The line above the hotbar in a place of its own, with its colors. */
-final class ActionBarStyle extends HudVisual {
-    static ActionBarStyle live;
-    private final Setting<Boolean> glass = flag("glass", "A pane of glass behind it.", true);
-    private final Setting<Boolean> shadow = flag("shadow", "A shadow under the letters.", true);
-
-    ActionBarStyle() {
-        super("action-bar-style", "Moves and styles the line that servers write above your hotbar.");
-        home(0.5f, 0.8f);
-    }
-
-    @Override public void onActivate() { live = this; }
-    @Override public void onDeactivate() { live = null; }
-
-    private Component message() {
-        dev.aqua.mixin.ActionBarAccessor bar = (dev.aqua.mixin.ActionBarAccessor) mc.gui.hud;
-        return bar.aqua$left() > 0 ? bar.aqua$message() : null;
-    }
-
-    @Override float width(Glass p, boolean preview) {
-        Component says = message();
-        return (says == null ? 90 : mc.font.width(VanillaGlass.lettering(says.getVisualOrderText())) * 1.55f) + 28;
-    }
-
-    @Override float height(boolean preview) { return preview || message() != null ? 28 : 0; }
-
-    @Override void draw(Glass p, float x, float y, float w, float h) {
-        Component says = message();
-        float all = p.alpha;
-        if (says != null) p.alpha *= Math.min(1, ((dev.aqua.mixin.ActionBarAccessor) mc.gui.hud).aqua$left() / 15f);
-        if (p.alpha > 0.03f) {
-            if (glass.get()) panel(p, x, y, w, h, h / 2);
-            if (says == null) HudOverlay.text(p, "Action bar", x + 14, y + h / 2, 13, Theme.dim());
-            else {
-                FormattedCharSequence line = VanillaGlass.lettering(says.getVisualOrderText());
-                p.g.pose().pushMatrix();
-                p.g.pose().translate(x + 14, y + h / 2 - 6.4f);
-                p.g.pose().scale(1.55f, 1.55f);
-                p.g.text(mc.font, line, 0, 0, Theme.alpha(Theme.text(), p.alpha), shadow.get());
-                p.g.pose().popMatrix();
-            }
-        }
-        p.alpha = all;
-    }
-}
 
 final class WorldClock extends Chip {
     private final Setting<Boolean> half = flag("12-hours", "With AM and PM.", false);

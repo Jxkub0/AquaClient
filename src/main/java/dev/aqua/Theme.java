@@ -142,8 +142,9 @@ public final class Theme {
     }
 
     /** 1px border, tinted by the accent. */
-    static int edge() { return 0x55000000 | (mix(accent(), WHITE) & 0xFFFFFF); }
-    static int specular() { return liquid() ? 0xA0000000 | (mix(accent(), WHITE) & 0xFFFFFF) : edge(); }
+    static int edge() { return lit(0x55); }
+    static int specular() { return liquid() ? lit(0xA0) : edge(); }
+    private static int lit(int alpha) { return Math.min(0xFF, Math.round(alpha * Config.data.glassEdge)) << 24 | mix(accent(), WHITE) & 0xFFFFFF; }
 
     private static int mix(int a, int b) {
         return 0xFF000000 | (((a & 0xFEFEFE) >>> 1) + ((b & 0xFEFEFE) >>> 1));

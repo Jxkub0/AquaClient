@@ -31,6 +31,11 @@ public abstract class Visual extends Module {
     final Visuals.Group group;
     private final SettingGroup options = settings.getDefaultGroup();
 
+    /** Set if this is only a part of a module, see Merged. */
+    Parts owner;
+
+    @Override public boolean isActive() { return owner == null ? super.isActive() : owner.running(this); }
+
     protected SettingGroup options() { return options; }
 
     protected Visual(Visuals.Group group, String name, String description) {

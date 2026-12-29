@@ -118,6 +118,25 @@ final class HubScreen extends GlassScreen {
         return this;
     }
 
+    /** One page of the settings; closing it leads back there. */
+    static HubScreen page(int section, Screen back) {
+        HubScreen hub = settings().from(back);
+        hub.section = section;
+        return hub;
+    }
+
+    static HubScreen addons(Screen back) { return page(ADDONS, back); }
+
+    static HubScreen addon(AddonStore.Addon a, Screen back) {
+        HubScreen hub = addons(back);
+        hub.browser.show(a);
+        return hub;
+    }
+
+    @Override boolean searchable() { return designer == null && binding == null; }
+
+    @Override void release() { browser.release(); }
+
     static HubScreen aquaSec() {
         HubScreen hub = settings();
         hub.section = AQUASEC;
@@ -136,6 +155,7 @@ final class HubScreen extends GlassScreen {
 
     @Override
     protected void init() {
+        AddonUpdates.lazily();
         search = input(search, "Search modules", 64);
         search.setResponder(s -> page = 0);
         addonSearch = input(addonSearch, "Search addons", 64);
@@ -238,6 +258,7 @@ final class HubScreen extends GlassScreen {
     public void removed() {
         Layouts.designing = false;
         Theme.preview = null;
+        if (!QuickSearch.covers(this)) release();
         super.removed();
     }
 
@@ -1082,7 +1103,7 @@ final class HubScreen extends GlassScreen {
                 if (section == ADDONS) browser.draw(this, field, focused);
                 else if (section == PROFILES) profiles.draw(this, field, focused);
                 else keybinds.draw(this, field, focused);
-                click(142, 300, 600, 36, () -> setFocused(field));
+                if (section != ADDONS || !browser.looking()) click(142, 300, 600, 36, () -> setFocused(field));
             }
         }
     }
@@ -1115,6 +1136,7 @@ final class HubScreen extends GlassScreen {
     @Override
     public void onClose() {
         if (dialog != null) closeDialog();
+        else if (settingsOpen() && section == ADDONS && popup == null && browser.back()) return;
         else if (popup != null) popup = null;
         else if (designer != null) designer.done();
         else if (!closing()) {
@@ -1159,7 +1181,11 @@ final class HubScreen extends GlassScreen {
             binding = null;
             if (e.key() == InputConstants.KEY_ESCAPE) return true;
             if (e.key() == InputConstants.KEY_BACKSPACE || e.key() == InputConstants.KEY_DELETE) assign(target, Keybind.none(), bound);
-            else if (target.canBindTo(true, e.key(), 0)) offer(target, Keybind.fromKey(e.key()), bound);
+            else if (target == QuickSearch.KEY) {
+                // The only one of ours that takes Ctrl and the like along: those alone are not a key yet.
+                if (e.key() >= InputConstants.KEY_LCONTROL && e.key() <= 231) binding = target;
+                else offer(target, Keybind.fromKeys(e.key(), e.modifiers()), bound);
+            } else if (target.canBindTo(true, e.key(), 0)) offer(target, Keybind.fromKey(e.key()), bound);
             return true;
         }
         if (dialog != null && (e.key() == InputConstants.KEY_RETURN || e.key() == InputConstants.KEY_NUMPADENTER)) {
@@ -1189,6 +1215,8 @@ final class HubScreen extends GlassScreen {
             setFocused(search);
             return true;
         }
+        if (settingsOpen() && section == ADDONS && dialog == null && (e.key() == InputConstants.KEY_LEFT || e.key() == InputConstants.KEY_RIGHT)
+            && browser.key(e.key() == InputConstants.KEY_LEFT ? -1 : 1)) return true;
         // Meteor opens us on key press and the same event then reaches this screen: wait for a frame.
         if (ready && KeyBinds.OPEN_GUI.matches(e)) { onClose(); return true; }
         return super.keyPressed(e);

@@ -20,7 +20,7 @@ import net.minecraft.client.multiplayer.ServerData;
 enum MenuText {
     GUI_TITLE("ClickGUI", "Header", "Aqua Client"),
     GUI_LINE("ClickGUI", "Below It", "{name} • {version}"),
-    GUI_FOOTER("ClickGUI", "Footer", "{layout}  •  Theme: {theme}  •  Right-Click to Configure  •  Shift + Right-Click to Pin to HUD"),
+    GUI_FOOTER("ClickGUI", "Footer", "{layout}  •  Theme: {theme}  •  Right-Click to Configure  •  Shift + Right-Click to Pin to HUD  •  {search} to Search"),
     HUB_TITLE("Mod Hub", "Header", "Aqua Client"),
     HUB_LINE("Mod Hub", "Below It", "{name} • {version}"),
     HUB_NAME("Mod Hub", "Name", "Mod Hub"),
@@ -47,7 +47,7 @@ enum MenuText {
 
     static final String SETTINGS = "Settings";
     static final int PAGES = 10;
-    static final String TOKENS = "{name} {version} {fps} {time} {server} {mods} {key} {theme} {layout}";
+    static final String TOKENS = "{name} {version} {fps} {time} {server} {mods} {key} {theme} {layout} {search}";
     private static final MenuText[] ALL = values();
 
     final String group, what, given;
@@ -173,6 +173,7 @@ enum MenuText {
             case "mods" -> String.valueOf(Modules.get() == null ? 0 : Modules.get().getActive().size());
             case "hub" -> String.valueOf(hub);
             case "key" -> AquaMenu.KEY.isSet() ? AquaMenu.KEY.toString() : "None";
+            case "search" -> QuickSearch.KEY.isSet() ? QuickSearch.KEY.toString() : "No Key";
             case "theme" -> HubScreen.theme();
             case "layout" -> Layouts.label(Layouts.current());
             default -> null;

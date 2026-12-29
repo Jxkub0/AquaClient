@@ -10,6 +10,7 @@ package dev.aqua.mixin;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aqua.AquaMenu;
 import dev.aqua.Panic;
+import dev.aqua.QuickSearch;
 import dev.aqua.SafeMode;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.input.KeyEvent;
@@ -24,6 +25,6 @@ public abstract class KeyboardHandlerMixin {
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void aqua$panicKey(long window, int action, KeyEvent event, CallbackInfo ci) {
         if (action == InputConstants.RELEASE) Panic.released(event);
-        if (action == InputConstants.PRESS && (Panic.pressed(event) || SafeMode.pressed(event) || AquaMenu.pressed(event))) ci.cancel();
+        if (action == InputConstants.PRESS && (Panic.pressed(event) || SafeMode.pressed(event) || AquaMenu.pressed(event) || QuickSearch.pressed(event))) ci.cancel();
     }
 }

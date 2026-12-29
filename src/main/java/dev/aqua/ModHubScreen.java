@@ -12,7 +12,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.utils.misc.input.KeyBinds;
@@ -37,39 +39,37 @@ final class ModHubScreen extends GlassScreen {
             "speed-display", "clock-display", "day-counter", "playtime-display", "memory-display", "server-display", "potion-effects", "armor-status",
             "item-counter", "totem-counter", "hotkeys", "keybind-cheat-sheet", "music-hud", "toggle-sprint-sneak",
             "frame-time", "low-fps-display", "fps-graph", "ping-graph", "packet-rate", "cpu-display", "software-display", "chunk-position", "portal-coords",
-            "angle-display", "dimension-display", "date-display", "stopwatch", "countdown", "weather-display", "moon-phase", "entity-counter", "player-counter",
+            "dimension-display", "date-display", "stopwatch", "countdown", "weather-display", "moon-phase", "entity-counter", "player-counter",
             "chunk-counter", "game-mode-display", "custom-text", "look-distance", "vehicle-speed", "elytra-status", "mount-stats", "health-display",
             "hunger-display", "air-display", "armor-points", "experience-display", "tool-durability", "fall-distance", "hit-counter", "broken-blocks",
             "placed-blocks", "jump-counter", "death-counter", "travel-distance", "paper-doll",
             "compass-bar", "sky-dial", "mouse-strokes", "speed-graph", "tps-graph", "resource-pack-display", "mining-rate", "experience-rate", "jump-distance", "top-speed", "break-reminder",
-            "pickup-notifier", "action-bar-style", "biome-pill", "world-clock", "local-time", "speedometer", "server-brand", "tps-estimator", "distance-tracker",
-            "frame-sparkline", "facing-display", "heap-usage", "session-timer", "ping-history", "saturation-bar", "level-progress", "region-position",
-            "rendered-entities", "dimension-badge", "battery-status"));
+            "distance-tracker",
+            "rendered-entities", "battery-status"));
         CATALOG.put("PvP", List.of("reach-display", "combo-counter", "hit-color", "hurt-camera", "low-shield", "crosshair-designer", "hit-sparks|hit-particles",
             "target-halo|target-esp", "health-vignette", "jump-rings|jump-circles", "light-trail|trails", "break-indicators",
             "hit-marker", "hit-sound", "damage-numbers", "hit-direction", "damage-taken", "kill-burst", "projectile-trails", "target-info", "creature-info",
             "attack-meter", "attack-speed", "use-meter", "item-cooldowns", "shield-status", "critical-indicator", "arrow-counter", "pearl-counter",
             "golden-apple-counter", "healing-counter", "crystal-counter", "bottle-counter", "health-alert", "totem-alert", "durability-alert", "effect-alert",
             "hitbox-outlines", "tnt-timer", "kill-sound", "kill-counter", "kill-streak", "dps-meter", "accuracy-display", "heartbeat", "glint-color", "ammo-alert",
-            "combo-streak", "last-reach", "cps-statistics", "totem-pops", "critical-particles", "low-health-pulse", "arrow-supply", "pearl-cooldown", "shield-cooldown",
-            "damage-arc", "attack-ring", "bow-charge", "target-armor", "sprint-reset-flash", "crystal-cooldown", "debuff-warning", "cobweb-highlight", "hit-sound-tuner",
-            "shield-opacity", "hit-flash-color"));
+            "totem-pops", "critical-particles",
+            "bow-charge", "target-armor", "sprint-reset-flash", "crystal-cooldown", "cobweb-highlight",
+            "shield-opacity"));
         CATALOG.put("Survival", List.of("saturation-overlay", "light-level", "light-overlay", "height-limit", "waypoints|waypoints-yart", "breadcrumbs", "item-physics",
             "block-selection|block-highlight", "better-beacons", "item-highlight", "trajectories|trajectories-yart",
             "block-info", "mining-time", "crop-growth", "redstone-info", "note-info", "sleep-timer", "last-death", "death-light", "spawn-compass", "ruler",
             "biome-title", "chunk-borders", "rocket-counter", "food-counter", "torch-counter", "block-counter", "hunger-alert", "air-alert", "inventory-alert",
             "night-alert", "storm-alert", "fishing-alert",
             "wrong-tool-alert", "dark-alert", "pet-status", "villager-info", "fill-level", "item-labels", "sound-filter", "particle-amount",
-            "build-limit", "chunk-grid", "slime-chunks", "light-numbers", "nearby-counter", "crop-progress", "reconnect-countdown", "nether-converter",
-            "weather-forecast", "bed-distance", "beacon-range", "spawner-range", "villager-badge", "horse-stats", "beehive-info", "breeding-timer", "smelt-timer",
-            "oxygen-bar", "tool-break-warning", "target-distance"));
+            "slime-chunks", "light-numbers", "nearby-counter", "reconnect-countdown",
+            "bed-distance", "beacon-range", "spawner-range", "breeding-timer", "smelt-timer"));
         CATALOG.put("Inventory & UI", List.of("inventory-view", "hotbar-keys", "better-tooltips", "chat-tweaks", "better-chat", "better-tab", "action-bar", "boss-bar",
             "title-text", "scoreboard", "nameplates", "nametags|name-tags", "discord-presence",
             "free-slots", "pickup-log", "rarity-slots", "worn-slots", "matching-slots", "container-summary", "drop-guard", "quiet-toasts", "hotbar-glow",
             "chat-mentions", "chat-filter", "background-mute", "hotbar", "heart-bar", "hunger-bar", "armor-bar", "air-bar", "mount-bar", "experience-bar",
             "item-name", "subtitle-box",
             "scrollable-tooltips", "smooth-chat", "book-labels", "slot-durability", "potion-slots", "item-totals",
-            "shulker-preview", "enchantment-descriptions", "food-values", "durability-tooltip", "effect-bars", "glass-debug", "container-search", "slot-counter",
+            "shulker-preview", "enchantment-descriptions", "food-values", "durability-tooltip", "effect-bars", "glass-debug", "container-search",
             "map-preview", "banner-layers", "repair-cost", "bundle-capacity", "armor-summary", "trade-comparison", "brewing-hints", "fuel-time", "slot-highlights",
             "item-identifier", "disc-info", "title-copy"));
         CATALOG.put("Camera", List.of("zoom", "free-look|free-look-yart", "fullbright|gamma", "time-changer|custom-sky", "ambience|weather", "view-bobbing", "static-fov", "custom-fov|custom-fov-yart",
@@ -77,9 +77,9 @@ final class ModHubScreen extends GlassScreen {
             "snap-look", "flight-view", "smooth-camera", "cinema-bars", "soft-vignette", "screen-tint", "speed-lines", "shooting-stars", "aurora", "footprints",
             "orbit-lights", "landing-wave",
             "photo-grid", "rain-lens", "frost-edge", "lens-flare", "embers", "rain-ripples",
-            "bobber-opacity", "hunger-outline", "hand-groups", "focus-vignette", "perspective-easing", "fog-control", "fov-scaler", "fluid-clarity", "rain-mute",
+            "bobber-opacity", "hand-groups", "perspective-easing", "fog-control", "fluid-clarity", "rain-mute",
             "horizon-glow", "pumpkin-view", "darkness-softener", "portal-wobble", "underwater-overlay", "beam-stabilizer", "rain-density", "ambient-particles",
-            "bob-scaler", "shake-scaler", "star-twinkle"));
+            "star-twinkle"));
     }
 
     private record Entry(Module module, String about) {}
@@ -99,6 +99,15 @@ final class ModHubScreen extends GlassScreen {
         animateOpen();
     }
 
+    /** Whether the hub has an entry for the module of that name. */
+    static boolean lists(String module) { return NAMES.contains(module); }
+
+    private static final Set<String> NAMES = new HashSet<>();
+
+    static { CATALOG.values().forEach(all -> all.forEach(entry -> NAMES.addAll(List.of(entry.split("\\|"))))); }
+
+    @Override boolean searchable() { return true; }
+
     /** The same page once more, after a look at one mod's settings. */
     ModHubScreen again() {
         ModHubScreen hub = new ModHubScreen(back);
@@ -111,6 +120,7 @@ final class ModHubScreen extends GlassScreen {
 
     @Override
     protected void init() {
+        AddonUpdates.lazily();
         search = search == null ? new EditBox(font, -4000, 0, 200, 20, Component.literal("Search the Mod Hub")) : search;
         search.setMaxLength(48);
         search.setResponder(s -> {
@@ -152,7 +162,8 @@ final class ModHubScreen extends GlassScreen {
                 if (m == null) continue;
                 if (m.isActive()) on++;
                 if (category.equals(STARRED) ? !Config.data.favorites.contains(m.name) : !category.equals(ALL) && !category.equals(part.getKey())) continue;
-                if (!(m.title + "\n" + m.name + "\n" + m.description + "\n" + part.getKey()).toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (!q.isEmpty() && !(m.title + "\n" + m.name + "\n" + m.description + "\n" + part.getKey()).toLowerCase(Locale.ROOT).contains(q)
+                    && Merges.former(m.name).stream().noneMatch(old -> old.contains(Features.plain(q)))) continue;
                 out.add(new Entry(m, m.description == null ? "" : m.description));
             }
         found = out;
@@ -188,6 +199,10 @@ final class ModHubScreen extends GlassScreen {
         x = pick(ALL, x, y);
         for (String c : CATALOG.keySet()) x = pick(c, x, y);
         pick(STARRED, x, y);
+        boolean news = !AddonUpdates.ready.isEmpty();
+        float w = news ? 152 : 96;
+        button(X + W - w, y, w, 30, news ? "Addon Updates" : "Addons", false, () -> minecraft.gui.setScreen(HubScreen.addons(this)));
+        if (news) AquaMenu.dot(this, X + W - 5, y + 4);
 
         if (!search.getValue().isBlank() && category.equals(ALL)) {
             features();

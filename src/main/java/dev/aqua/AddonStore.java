@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -60,10 +61,13 @@ final class AddonStore {
         "objects.githubusercontent.com", "release-assets.githubusercontent.com");
 
     record Addon(String key, String name, String author, String description, String version,
-                 String url, boolean compatible, boolean verified, int stars, List<Part> parts) {}
+                 String url, boolean compatible, boolean verified, int stars, List<Part> parts,
+                 String icon, int downloads, String updated, String page, List<Part> extras) {
+        String file() { return fileOf(url); }
+    }
 
     /** One feature of an addon. plain and words are what a search looks at. */
-    record Part(String name, String about, boolean hud, String plain, String words) {}
+    record Part(String name, String about, boolean hud, String plain, String words, String kind) {}
 
     enum Stage { DOWNLOADING, VERIFYING, FAILED }
     record Progress(Stage stage, float fraction, long bytes) {}
@@ -74,6 +78,8 @@ final class AddonStore {
     /** addon key -> true if Fabric already loaded it, false if a restart is needed. */
     static final Map<String, Boolean> installed = new ConcurrentHashMap<>();
     static final Map<String, Progress> progress = new ConcurrentHashMap<>();
+    /** Why the last download of an addon did not work. */
+    static final Map<String, String> refused = new ConcurrentHashMap<>();
 
     private static final ExecutorService IO = Executors.newVirtualThreadPerTaskExecutor();
     private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -114,11 +120,7 @@ final class AddonStore {
                 publish(parse(json));
                 String locked = locked();
                 if (locked != null) notice = locked;
-                try {
-                    Files.writeString(cache(), json);
-                } catch (IOException e) {
-                    System.err.println("[Aqua] catalog not cached: " + e);
-                }
+                store(json);
             } catch (IOException | RuntimeException e) {
                 String why = String.valueOf(e.getMessage());
                 why = why.contains("429") || why.contains("403") ? "Rate-limited" : "Catalog not loaded: " + (e instanceof IOException ? Disk.reason(e) : "it can't be read");
@@ -139,14 +141,17 @@ final class AddonStore {
     private static void publish(List<Addon> list) throws IOException {
         scan(list);
         addons = list;
+        AddonUpdates.compare(list);
     }
 
     // ---- network ----
     /** GET that follows redirects itself so that every hop must be HTTPS on an allowed host. */
-    private static HttpResponse<InputStream> open(String url) throws IOException, InterruptedException {
+    private static HttpResponse<InputStream> open(String url) throws IOException, InterruptedException { return open(url, HOSTS); }
+
+    private static HttpResponse<InputStream> open(String url, Set<String> hosts) throws IOException, InterruptedException {
         URI uri = URI.create(url);
         for (int hop = 0; hop < 5; hop++) {
-            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || !HOSTS.contains(uri.getHost()))
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || !hosts.contains(uri.getHost()))
                 throw new IOException("Blocked host: " + uri.getHost());
             HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
                 .header("User-Agent", "AquaClient").GET().build();
@@ -161,11 +166,36 @@ final class AddonStore {
         throw new IOException("Too many redirects");
     }
 
-    private static String fetchText(String url, long max) throws IOException, InterruptedException {
-        try (InputStream in = open(url).body()) {
+    static String fetchText(String url, long max) throws IOException, InterruptedException { return new String(fetch(url, max, HOSTS), StandardCharsets.UTF_8); }
+
+    static byte[] fetch(String url, long max, Set<String> hosts) throws IOException, InterruptedException {
+        try (InputStream in = open(url, hosts).body()) {
             byte[] bytes = in.readNBytes((int) max + 1);
             if (bytes.length > max) throw new IOException("Response too large");
-            return new String(bytes, StandardCharsets.UTF_8);
+            return bytes;
+        }
+    }
+
+    /** Off the game's thread, and each on its own. */
+    static void run(Runnable work) { IO.execute(work); }
+
+    /** The catalog as text: the copy on the disk if it is younger than that, otherwise a new one. */
+    static String catalog(long youngerThan) throws IOException, InterruptedException {
+        try {
+            if (System.currentTimeMillis() - Files.getLastModifiedTime(cache()).toMillis() < youngerThan) return Files.readString(cache());
+        } catch (IOException e) {
+            // There is none yet.
+        }
+        String json = fetchText(CATALOG, MAX_CATALOG);
+        store(json);
+        return json;
+    }
+
+    private static void store(String json) {
+        try {
+            Config.replace(cache(), json);
+        } catch (IOException e) {
+            System.err.println("[Aqua] catalog not cached: " + e);
         }
     }
 
@@ -204,7 +234,9 @@ final class AddonStore {
             list.add(new Addon(key, name(a, key), authors.isEmpty() ? str(repo, "owner") : String.join(", ", authors),
                 plain(description), versionOf(url),
                 url, str(a, "mc_version").equals(GAME) || contains(custom, "supported_versions", GAME) || OURS.matcher(fileOf(url)).find(),
-                str(a, "verified").equals("true"), stars != null && stars.isJsonPrimitive() ? stars.getAsInt() : 0, parts(obj(a, "features"))));
+                str(a, "verified").equals("true"), stars != null && stars.isJsonPrimitive() ? stars.getAsInt() : 0, parts(obj(a, "features")),
+                str(custom, "icon").isBlank() ? str(links, "icon") : str(custom, "icon"), repo.get("downloads") instanceof JsonPrimitive n && n.isNumber() ? n.getAsInt() : 0,
+                str(repo, "last_update").replaceFirst("T.*", ""), "https://github.com/" + key, extras(obj(a, "features"))));
         }
         list.sort(Comparator.comparingInt(Addon::stars).reversed()
             .thenComparing(Addon::name, String.CASE_INSENSITIVE_ORDER));
@@ -218,7 +250,7 @@ final class AddonStore {
     }
 
     /** On one line, and without the pictures and scripts that our font doesn't have. */
-    private static String plain(String s) { return s.replaceAll("[\\p{So}\\p{Cs}\\p{Sk}&&[^\\x00-\\x7F]]|[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}]+|[\\x{FE00}-\\x{FE0F}\\x{200D}\\x{20E3}]", "").replaceAll("\\s+", " ").strip(); }
+    static String plain(String s) { return s.replaceAll("[\\p{So}\\p{Cs}\\p{Sk}&&[^\\x00-\\x7F]]|[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}\\p{IsHangul}]+|[\\x{FE00}-\\x{FE0F}\\x{200D}\\x{20E3}]", "").replaceAll("\\s+", " ").strip(); }
 
     /** The modules and HUD elements that the catalog found in the addon's code. */
     private static List<Part> parts(JsonObject features) {
@@ -228,10 +260,27 @@ final class AddonStore {
             for (JsonElement e : all) {
                 if (!(e instanceof JsonObject o)) continue;
                 String name = str(o, "name").strip(), about = plain(str(o, "description"));
-                if (!name.isEmpty() && name.length() <= 64) parts.add(new Part(name, about, kind.equals("hud_elements"), Features.plain(name), Features.plain(about)));
+                if (!name.isEmpty() && name.length() <= 64) parts.add(new Part(name, about, kind.equals("hud_elements"), Features.plain(name), Features.plain(about), kind.equals("hud_elements") ? "HUD Elements" : "Modules"));
             }
         }
         return List.copyOf(parts);
+    }
+
+    /** What comes along with an addon but can't be had by itself. */
+    private static List<Part> extras(JsonObject features) {
+        List<Part> out = new ArrayList<>();
+        Map<String, String> kinds = new java.util.LinkedHashMap<>();
+        kinds.put("commands", "Commands");
+        kinds.put("tabs", "Tabs & Themes");
+        kinds.put("themes", "Tabs & Themes");
+        kinds.forEach((kind, label) -> {
+            if (!(features.get(kind) instanceof JsonArray all)) return;
+            for (JsonElement e : all) {
+                String name = plain(e instanceof JsonObject o ? str(o, "name") : e.isJsonPrimitive() ? e.getAsString() : ""), about = e instanceof JsonObject o ? plain(str(o, "description")) : "";
+                if (!name.isEmpty() && name.length() <= 64) out.add(new Part(name, about, false, Features.plain(name), "", label));
+            }
+        });
+        return List.copyOf(out);
     }
 
     private static final Pattern VERSION = Pattern.compile("\\d+(?:\\.\\d+)+");
@@ -269,7 +318,7 @@ final class AddonStore {
     }
 
     /** The catalog has no addon version, so read it from the jar's file name. */
-    private static String versionOf(String url) {
+    static String versionOf(String url) {
         Matcher m = VERSION.matcher(url.substring(url.lastIndexOf('/') + 1));
         String found = "";
         while (m.find()) if (!m.group().matches("(1\\.2\\d|26\\.\\d)(\\.\\d+)?")) found = m.group(); // skip Minecraft versions
@@ -281,6 +330,15 @@ final class AddonStore {
 
     /** Whether a file in the mods folder is this addon, downloaded by us. */
     static boolean isJarOf(String key, String file) { return !key.isEmpty() && file.toLowerCase(Locale.ROOT).startsWith(prefix(key)); }
+
+    /** The place in the catalog that a file of ours in the mods folder was downloaded from, or null if it is not ours. */
+    static String keyOf(String file) {
+        for (Set<String> known : List.of(Config.data.addonReleases.keySet(), Config.data.addonFeatures.keySet())) for (String key : known) if (isJarOf(key, file)) return key;
+        Matcher m = OWN.matcher(file.toLowerCase(Locale.ROOT));
+        return m.matches() ? m.group(1) + "/" + m.group(2) : null;
+    }
+
+    private static final Pattern OWN = Pattern.compile("aqua__([a-z0-9.-]+)__(.+?)__.+\\.jar");
 
     private static void scan(List<Addon> list) throws IOException {
         Set<Path> loadedJars = new HashSet<>();
@@ -299,7 +357,8 @@ final class AddonStore {
             Boolean state = loadedNames.contains(a.name.toLowerCase(Locale.ROOT)) ? Boolean.TRUE : null;
             for (Path file : files)
                 if (isJarOf(a.key, file.getFileName().toString()))
-                    state = loadedJars.contains(file.getFileName());
+                    // Of two, the new one of an update is what counts.
+                    state = loadedJars.contains(file.getFileName()) && !Boolean.FALSE.equals(installed.get(a.key));
             if (state != null) installed.put(a.key, state);
         }
     }
@@ -309,11 +368,17 @@ final class AddonStore {
     static void download(Addon a) { download(a, () -> Features.whole(a.key)); }
 
     /** done runs on the game's thread once the addon is in the mods folder. */
-    static void download(Addon a, Runnable done) {
-        if (a.url.isEmpty() || !a.compatible || installed.containsKey(a.key)) return;
+    static void download(Addon a, Runnable done) { if (!installed.containsKey(a.key)) get(a, false, done); }
+
+    /** Puts the new jar in the place of the one that we downloaded before. */
+    static void update(Addon a) { get(a, true, () -> {}); }
+
+    private static void get(Addon a, boolean update, Runnable done) {
+        if (a.url.isEmpty() || !a.compatible) return;
         Progress old = progress.get(a.key);
         if (old != null && old.stage != Stage.FAILED) return;
         progress.put(a.key, new Progress(Stage.DOWNLOADING, 0, 0));
+        refused.remove(a.key);
         Toasts.push("addon/" + a.key, "Downloading " + a.name, Toasts.Kind.INFO);
         IO.execute(() -> {
             Path tmp = null;
@@ -323,27 +388,39 @@ final class AddonStore {
                 Files.createDirectories(mods());
                 String file = a.url.substring(a.url.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9_.+-]", "_");
                 Path target = mods().resolve(prefix(a.key) + file);
-                if (Files.exists(target)) throw new IOException("File already exists");
+                if (Files.exists(target)) {
+                    if (!update) throw new IOException("File already exists");
+                    // The same name for another build. The old file may still be open.
+                    target = mods().resolve(prefix(a.key) + "new-" + file);
+                    if (Files.exists(target)) throw new IOException("Restart Minecraft before the next update");
+                }
                 tmp = Files.createTempFile(mods(), "aqua-", ".tmp");
                 String sha = transfer(a, tmp);
                 progress.put(a.key, new Progress(Stage.VERIFYING, 1, 0));
                 String expected = publishedSha(a.url);
                 if (expected != null && !expected.equalsIgnoreCase(sha)) throw new IOException("Checksum mismatch");
                 synchronized (INSTALL_LOCK) {
-                    verify(tmp);
+                    verify(tmp, update ? a.key : "");
                     Disk.move(tmp, target);
+                    if (update) clear(a.key, target);
                 }
                 installed.put(a.key, false);
-                Minecraft.getInstance().execute(done);
+                Minecraft.getInstance().execute(() -> {
+                    Config.data.addonReleases.put(a.key, a.url);
+                    AddonUpdates.done(a.key);
+                    done.run();
+                    Config.save();
+                });
                 progress.remove(a.key);
-                notice = a.name + " downloaded"
+                notice = a.name + (update ? " updated" : " downloaded")
                     + (expected == null ? " (no checksum available)" : " (checksum OK)");
-                Toasts.push("addon/" + a.key, a.name + " downloaded • restart to load", Toasts.Kind.GOOD);
+                Toasts.push("addon/" + a.key, a.name + (update ? " updated" : " downloaded") + " • restart to load", Toasts.Kind.GOOD);
             } catch (IOException | RuntimeException e) {
                 progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
                 System.err.println("[Aqua] " + a.key + " not downloaded: " + e);
                 String why = Disk.reason(e);
                 notice = a.name + ": " + why;
+                refused.put(a.key, why);
                 Toasts.push("addon/" + a.key, a.name + " failed: " + why, Toasts.Kind.BAD);
             } catch (InterruptedException e) {
                 progress.put(a.key, new Progress(Stage.FAILED, 0, 0));
@@ -355,6 +432,40 @@ final class AddonStore {
                     System.err.println("[Aqua] could not delete " + tmp + ": " + e);
                 }
             }
+        });
+    }
+
+    /**
+     * Takes away what an update has replaced. Windows keeps a jar locked for as long as the game runs; then both stay
+     * until the next start, where the loader takes the newer one and tidy the other.
+     */
+    private static void clear(String key, Path keep) {
+        try (DirectoryStream<Path> dir = Files.newDirectoryStream(mods(), "*.jar")) {
+            for (Path file : dir) {
+                if (file.getFileName().equals(keep.getFileName()) || !isJarOf(key, file.getFileName().toString())) continue;
+                try {
+                    Files.delete(file);
+                } catch (IOException e) {
+                    System.err.println("[Aqua] " + file.getFileName() + " goes with the next start: " + e);
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("[Aqua] old jars of " + key + " not looked for: " + e);
+        }
+    }
+
+    /** What was still open when it was updated. Only files that we downloaded, and only if a newer one of the same addon is running. */
+    static void tidy(Map<String, String> releases) {
+        Set<String> running = new HashSet<>();
+        for (ModContainer mod : FabricLoader.getInstance().getAllMods())
+            if (mod.getOrigin().getKind() == ModOrigin.Kind.PATH) for (Path p : mod.getOrigin().getPaths()) running.add(p.getFileName().toString());
+        releases.forEach((key, url) -> {
+            String file = url.substring(url.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9_.+-]", "_");
+            for (String name : List.of(prefix(key) + "new-" + file, prefix(key) + file))
+                if (running.contains(name)) {
+                    clear(key, mods().resolve(name));
+                    return;
+                }
         });
     }
 
@@ -432,15 +543,18 @@ final class AddonStore {
         return false;
     }
 
-    static void verify(Path jar) throws IOException {
+    /** replaces: the addon whose jars go when this one comes, or empty. */
+    static void verify(Path jar, String replaces) throws IOException {
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             JsonObject meta = metadata(zip);
             String id = str(meta, "id");
             if (!obj(meta, "entrypoints").has("meteor")) throw new IOException("Not a Meteor addon");
             FabricLoader loader = FabricLoader.getInstance();
-            if (id.isEmpty() || loader.isModLoaded(id)) throw new IOException("Mod id already installed: " + id);
+            if (id.isEmpty() || loader.isModLoaded(id) && (replaces.isEmpty() || loader.getModContainer(id).orElseThrow().getOrigin().getKind() != ModOrigin.Kind.PATH
+                || loader.getModContainer(id).orElseThrow().getOrigin().getPaths().stream().noneMatch(p -> isJarOf(replaces, p.getFileName().toString())))) throw new IOException("Mod id already installed: " + id);
             try (DirectoryStream<Path> dir = Files.newDirectoryStream(mods(), "*.jar")) {
                 for (Path other : dir) {
+                    if (isJarOf(replaces, other.getFileName().toString())) continue;
                     try (ZipFile existing = new ZipFile(other.toFile())) {
                         if (existing.getEntry("fabric.mod.json") != null && str(metadata(existing), "id").equals(id))
                             throw new IOException("Already in mods folder: " + other.getFileName());

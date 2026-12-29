@@ -136,8 +136,15 @@ final class HudOverlay {
     record Own(HudVisual visual) implements Item {
         @Override public String label() { return visual.title; }
         @Override public Config.HudWidget config() { return visual.place(); }
-        @Override public boolean on() { return visual.isActive(); }
-        @Override public void flip() { visual.toggle(); }
+        @Override public boolean on() { return visual.isActive() && visual.shows(); }
+        @Override public void flip() {
+            if (!visual.shows()) visual.appear();
+            else {
+                visual.toggle();
+                return;
+            }
+            if (!visual.isActive()) visual.toggle();
+        }
     }
 
     private static final Config.HudWidget GONE = new Config.HudWidget(0, 0, false);
@@ -220,7 +227,6 @@ final class HudOverlay {
     /** Hands a part of the game's HUD to the tweak that is on for it, if any. */
     private static void tweakable(Identifier element, int slot) {
         HudElementRegistry.replaceElement(element, vanilla -> (graphics, delta) -> {
-            if (slot == 0 && Hooks.ownActionBar()) return;
             HudTweak tweak = HudTweak.ON[slot];
             if (tweak == null || Panic.hidden()) vanilla.extractRenderState(graphics, delta);
             else tweak.draw(graphics, () -> vanilla.extractRenderState(graphics, delta));

@@ -22,9 +22,12 @@ final class AquaMenuScreen extends GlassScreen {
         animateOpen();
     }
 
+    @Override boolean searchable() { return true; }
+
     @Override
     protected void init() {
         if (!sounded) UiSounds.open();
+        AddonUpdates.lazily();
         sounded = true;
     }
 

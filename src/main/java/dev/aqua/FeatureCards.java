@@ -48,13 +48,17 @@ final class FeatureCards {
         if (lit > 0.01f) s.glow(x, y, w, h, 12, Theme.alpha(Theme.accent(), lit * 0.7f));
         s.box(x, y, w, h, 12, Theme.blend(Theme.pill(), Theme.active(), Math.max(lit * 0.6f, over * 0.4f)), Theme.blend(Theme.edge(), Theme.specular(), Math.max(lit, over * 0.5f)));
         float text = w - BUTTON - 42;
-        if (m != null) s.icon("Favorites", x + 13, y + h * 0.27f, Config.data.favorites.contains(m.name) ? Theme.accent() : Theme.alpha(Theme.text(), 0.25f));
+        if (m != null) s.icon("Favorites", x + 13, y + h * (h < 56 ? 0.34f : 0.27f), Config.data.favorites.contains(m.name) ? Theme.accent() : Theme.alpha(Theme.text(), 0.25f));
         float indent = m != null ? 20 : 0;
-        s.line(f.title(), x + 14 + indent, y + h * 0.24f, 16, Theme.text(), text - indent);
-        s.line("from " + f.bundle() + " • " + status(f), x + 14, y + h * 0.51f, 13, Theme.blend(Theme.blend(Theme.dim(), Theme.accent(), 0.35f), Theme.text(), lit), text);
-        s.line(f.about().isEmpty() ? "No description" : f.about(), x + 14, y + h * 0.78f, 12, Theme.blend(Theme.faint(), Theme.text(), lit * 0.8f), text);
+        if (h < 56) {
+            // Two lines have to do.
+            s.line(f.title(), x + 14 + indent, y + h * 0.31f, 15, Theme.text(), text - indent);
+            s.line(status(f) + (f.about().isEmpty() ? "" : " • " + f.about()), x + 14, y + h * 0.73f, 12, Theme.blend(Theme.dim(), Theme.text(), lit), text);
+        } else s.line(f.title(), x + 14 + indent, y + h * 0.24f, 16, Theme.text(), text - indent);
+        if (h >= 56) s.line("from " + f.bundle() + " • " + status(f), x + 14, y + h * 0.51f, 13, Theme.blend(Theme.blend(Theme.dim(), Theme.accent(), 0.35f), Theme.text(), lit), text);
+        if (h >= 56) s.line(f.about().isEmpty() ? "No description" : f.about(), x + 14, y + h * 0.78f, 12, Theme.blend(Theme.faint(), Theme.text(), lit * 0.8f), text);
 
-        float bx = x + w - BUTTON - 14, by = y + h / 2 - 17;
+        float bx = x + w - BUTTON - 14, tall = Math.min(34, h - 10), by = y + (h - tall) / 2;
         String label = label(f);
         Runnable action = action(f);
         boolean lively = action != null;
@@ -66,11 +70,11 @@ final class FeatureCards {
             });
         }
         AddonStore.Progress p = f.addon() == null ? null : AddonStore.progress.get(f.addon().key());
-        s.box(bx, by, BUTTON, 34, 12, Theme.blend(Theme.pill(), Theme.active(), lively && s.hovered(bx, by, BUTTON, 34) ? 1 : 0), lively ? Theme.specular() : Theme.edge());
+        s.box(bx, by, BUTTON, tall, 12, Theme.blend(Theme.pill(), Theme.active(), lively && s.hovered(bx, by, BUTTON, tall) ? 1 : 0), lively ? Theme.specular() : Theme.edge());
         if (p != null && p.stage() == AddonStore.Stage.DOWNLOADING)
-            s.box(bx + 2, by + 2, (BUTTON - 4) * Math.clamp(p.fraction(), 0, 1), 30, 10, Theme.alpha(Theme.accent(), 0.35f), 0);
-        s.fitted(label, bx + BUTTON / 2, by + 17, 13, lively ? Theme.text() : Theme.dim(), BUTTON - 14);
-        if (lively) s.click(bx, by, BUTTON, 34, action);
+            s.box(bx + 2, by + 2, (BUTTON - 4) * Math.clamp(p.fraction(), 0, 1), tall - 4, 10, Theme.alpha(Theme.accent(), 0.35f), 0);
+        s.fitted(label, bx + BUTTON / 2, by + tall / 2, 13, lively ? Theme.text() : Theme.dim(), BUTTON - 14);
+        if (lively) s.click(bx, by, BUTTON, tall, action);
     }
 
     private static String status(Features.Feature f) {

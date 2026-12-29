@@ -25,6 +25,7 @@ public class AquaClient implements ClientModInitializer {
         Config.load();
         Panic.sync();
         AquaMenu.sync();
+        QuickSearch.sync();
         HudOverlay.register();
         Backdrop.register();
         // Written text is kept as it was laid out; other resource packs may bring other fonts.

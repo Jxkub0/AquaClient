@@ -323,6 +323,8 @@ public final class Config {
         public boolean hideHudOnPanic = true;
         /** The key's name, empty for none, or that of AquaMenu.DEFAULT. */
         public String aquaMenuKey = AquaMenu.DEFAULT;
+        /** Opens the quick search inside our menus: the modifiers and the key, empty for none. */
+        public String searchKey = QuickSearch.DEFAULT;
         public Launcher aquaMenu = new Launcher();
         /** Other texts of our menus that were changed or hidden, by the names in MenuText. */
         public Map<String, String> menuText = new HashMap<>();
@@ -349,6 +351,8 @@ public final class Config {
         public Map<String, Set<String>> addonFeatures = new LinkedHashMap<>();
         /** What is switched on once its addon is loaded: the addon and the feature. */
         public Set<String> featuresWaiting = new LinkedHashSet<>();
+        /** Where the addons that we downloaded came from, to see whether there is a newer one. */
+        public Map<String, String> addonReleases = new LinkedHashMap<>();
 
         // ---- the menu ----
         public Layout layout = Layout.CLASSIC;
@@ -374,6 +378,8 @@ public final class Config {
         public String themePreset = "";
         public int accentA = 0x5FE3F5, accentB = 0xA08CFF;
         public float glassOpacity = 1;
+        /** How strong the bright edges of glass are, 1 is the usual. */
+        public float glassEdge = 1;
         public boolean animatedOrbs = true, transitions = true, reduceMotion;
         public boolean pairLayouts;
         public Map<String, Pairing> themeLayouts = new HashMap<>();
@@ -411,6 +417,7 @@ public final class Config {
             if (name.length() > MAX_NAME) name = name.substring(0, MAX_NAME).strip();
             if (panicKey == null || Panic.parse(panicKey) == null) panicKey = "";
             if (aquaMenuKey == null || !aquaMenuKey.equals(AquaMenu.DEFAULT) && Panic.parse(aquaMenuKey) == null) aquaMenuKey = "";
+            if (searchKey == null || !searchKey.equals(QuickSearch.DEFAULT) && !searchKey.isEmpty() && QuickSearch.parse(searchKey) == null) searchKey = QuickSearch.DEFAULT;
             if (aquaMenu == null) aquaMenu = new Launcher();
             aquaMenu.sanitize();
             if (menuText == null) menuText = new HashMap<>();
@@ -435,6 +442,8 @@ public final class Config {
             addonFeatures.values().removeIf(Objects::isNull);
             if (featuresWaiting == null) featuresWaiting = new LinkedHashSet<>();
             featuresWaiting.removeIf(f -> f == null || f.indexOf('/') < 0);
+            if (addonReleases == null) addonReleases = new LinkedHashMap<>();
+            addonReleases.values().removeIf(Objects::isNull);
             hud.sanitize();
             if (glassStyle == null) glassStyle = GlassStyle.LIQUID;
             if (themeMode == null) themeMode = ThemeMode.CLEAR;
@@ -458,6 +467,7 @@ public final class Config {
             accentA &= 0xFFFFFF;
             accentB &= 0xFFFFFF;
             glassOpacity = range(glassOpacity, 0.3f, 2, 1);
+            glassEdge = range(glassEdge, 0, 2, 1);
             if (themeLayouts == null) themeLayouts = new HashMap<>();
             themeLayouts.values().removeIf(p -> p == null || p.layout == null);
             themeLayouts.values().forEach(p -> p.blur = range(p.blur, 0, 10, 5));
@@ -506,6 +516,11 @@ public final class Config {
             String text = Files.readString(FILE), current = renamed(text);
             outdated = !current.equals(text);
             JsonObject json = JsonParser.parseString(current).getAsJsonObject();
+            // Entries of the Mod Hub that are one now. The file from before stays beside the new one.
+            if (Merges.migrate(json, null)) {
+                outdated = true;
+                keep(".old");
+            }
             intact = dropUnreadable(json);
             data = parse(json);
         } catch (IOException | RuntimeException e) {
@@ -513,8 +528,12 @@ public final class Config {
         }
         if (intact) return;
         // The next save replaces the file, so keep what could not be read.
+        keep(".bak");
+    }
+
+    private static void keep(String as) {
         try {
-            Files.copy(FILE, FILE.resolveSibling(FILE.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(FILE, FILE.resolveSibling(FILE.getFileName() + as), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             System.err.println("[Aqua] config backup failed: " + e);
         }
@@ -550,7 +569,7 @@ public final class Config {
     /** Who you are and what keeps you safe is nobody's business: profiles, backups of others and share codes never change it. */
     static final Set<String> PRIVATE = Set.of("name", "setupCompleted", "trustedServers", "safeStream", "panicOnJoin", "panicOnKick",
         "panicOnStaff", "panicServers", "staffNames", "recent", "lastProfile", "notes", "serverProfiles", "panicGuard", "glassQuality",
-        "autoLite", "autoLiteFps", "panorama", "addonFeatures", "featuresWaiting");
+        "autoLite", "autoLiteFps", "panorama", "addonFeatures", "featuresWaiting", "addonReleases");
 
     /** The live settings as JSON, for a profile. */
     static JsonObject snapshot() {
@@ -595,14 +614,18 @@ public final class Config {
         Visuals.adjust();
         Panic.sync();
         AquaMenu.sync();
+        QuickSearch.sync();
         MenuText.forget();
+        Features.sync();
         save();
     }
 
     /** The way back to a usable menu: layout and looks as in a new installation, everything else as it is. */
     static void resetInterface() {
         resetLayout();
+        Backups.keep("reset");
         Data fresh = new Data();
+        data.glassEdge = fresh.glassEdge;
         data.glassStyle = fresh.glassStyle;
         data.themeMode = fresh.themeMode;
         data.accent = fresh.accent;
