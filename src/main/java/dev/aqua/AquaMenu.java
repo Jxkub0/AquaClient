@@ -99,7 +99,7 @@ public final class AquaMenu {
 
     static String given(Config.Opens opens) {
         return switch (opens) {
-            case MOD_HUB -> "Mod Hub";
+            case MOD_HUB -> Edition.hub() ? "Mod Hub" : "HUD Editor";
             case MODULE_SELECTOR -> "Module Selector";
             case SETTINGS -> "Settings";
         };
@@ -241,14 +241,14 @@ public final class AquaMenu {
         if (over > 0) s.glow(x, y, w, h, r, Theme.alpha(Theme.accent(), over));
         s.box(x, y, w, h, r, Theme.alpha(Theme.blend(Theme.pill(), Theme.active(), over), opacity), Theme.blend(Theme.edge(), Theme.specular(), 0.5f + over / 2));
         String name = name(b), icon = switch (b.opens) {
-            case MOD_HUB -> "Addons";
+            case MOD_HUB -> Edition.hub() ? "Addons" : "Player";
             case MODULE_SELECTOR -> "Visuals";
             case SETTINGS -> "Settings";
         };
         float px = Math.min(20, h * 0.36f), wide = Math.min(s.textWidth(name, px), w - 74), left = x + (w - wide - 28) / 2;
         s.at(0, 0, left, y + h / 2, 1.25f, () -> s.icon(icon, 0, 0, Theme.text()));
         s.label(name, left + 28, y + h / 2, px, Theme.text(), w - 74);
-        if (b.opens == Config.Opens.MOD_HUB && !AddonUpdates.ready.isEmpty()) dot(s, x + w - r * 0.55f, y + r * 0.55f);
+        if (b.opens == Config.Opens.MOD_HUB && Edition.hub() && !AddonUpdates.ready.isEmpty()) dot(s, x + w - r * 0.55f, y + r * 0.55f);
     }
 
     /** There is something new behind this button. */

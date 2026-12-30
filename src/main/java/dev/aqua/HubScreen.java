@@ -169,7 +169,7 @@ final class HubScreen extends GlassScreen {
         panicServers = input(panicServers, "Servers", 512);
         staffNames = input(staffNames, "Staff names", 512);
         if (first) {
-            discordId.setValue(Modules.get().get(DiscordPresence.class).own());
+            discordId.setValue(Visuals.own(DiscordPresence.class).own());
             panicServers.setValue(Config.data.panicServers);
             staffNames.setValue(Config.data.staffNames);
         }
@@ -289,11 +289,13 @@ final class HubScreen extends GlassScreen {
         if (!free(x, y, w, h)) x = head.x - w - 8;
         // A custom layout may have no room around it.
         if (!free(x, y, w, h)) x = head.x + head.w - w;
-        box(x, y, w, h, h / 2, Theme.blend(Theme.panel(), Theme.active(), hover("tab", "hub", x, y, w, h)), Theme.specular());
-        icon("Addons", x + 15, y + h / 2, Theme.text());
-        line(MenuText.HUB_NAME.show(), x + 36, y + h / 2, 15, Theme.text(), w - 42);
-        click(x, y, w, h, () -> minecraft.gui.setScreen(new ModHubScreen(this)));
-        float left = x - h - 8;
+        if (Edition.hub()) {
+            box(x, y, w, h, h / 2, Theme.blend(Theme.panel(), Theme.active(), hover("tab", "hub", x, y, w, h)), Theme.specular());
+            icon("Addons", x + 15, y + h / 2, Theme.text());
+            line(MenuText.HUB_NAME.show(), x + 36, y + h / 2, 15, Theme.text(), w - 42);
+            click(x, y, w, h, () -> minecraft.gui.setScreen(new ModHubScreen(this)));
+        }
+        float left = Edition.hub() ? x - h - 8 : x + w - h;
         if (!free(left, y, h, h)) return;
         box(left, y, h, h, h / 2, Theme.blend(Theme.panel(), Theme.active(), hover("tab", "gallery", left, y, h, h)), Theme.specular());
         icon("Gallery", left + h / 2 - 7, y + h / 2, Theme.text());
@@ -352,7 +354,7 @@ final class HubScreen extends GlassScreen {
         Zone t = z.tools;
         float h = t.h, gap = 8, x = t.x + t.w, y = t.y, px = Math.min(14, h * 0.5f);
         boolean tight = t.w < 860;
-        if (!Config.data.hideSourceSwitch) {
+        if (Edition.full() && !Config.data.hideSourceSwitch) {
             float w = tight ? 108 : 132;
             x -= w;
             strip(x, y, w, h, yart() ? 1 : 0, i -> visuals(Config.VisualSource.values()[i]), "Meteor", "Yart");
@@ -1093,13 +1095,13 @@ final class HubScreen extends GlassScreen {
     }
 
     private void settingsPage() {
-        float each = PAGE.w / SECTIONS.length;
-        box(142, 262, PAGE.w, 28, 8, Theme.pill(), Theme.edge());
         int[] order = MenuText.order();
+        float each = PAGE.w / order.length;
+        box(142, 262, PAGE.w, 28, 8, Theme.pill(), Theme.edge());
         int spot = 0;
         while (order[spot] != section) spot++;
         box(142 + eased("section", spot) * each + 2, 264, each - 4, 24, 6, Theme.active(), Theme.specular());
-        for (int i = 0; i < SECTIONS.length; i++) {
+        for (int i = 0; i < order.length; i++) {
             int index = order[i];
             float x = 142 + i * each;
             fitted(MenuText.page(index).show(), x + each / 2, 276, 14, index == section || hovered(x, 262, each, 28) ? Theme.text() : Theme.dim(), each - 10);

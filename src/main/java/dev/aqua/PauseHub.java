@@ -20,7 +20,7 @@ import net.minecraft.network.chat.Component;
 
 /** What we add to the game's own menus: the ways into the Mod Hub and the gallery, and soft lights in the background. */
 final class PauseHub {
-    private static final Component NAME = Component.literal("Mod Hub"), GALLERY = Component.literal("Screenshots");
+    private static final Component NAME = Component.literal(Edition.hub() ? "Mod Hub" : "Aqua Client"), GALLERY = Component.literal("Screenshots");
 
     private PauseHub() {}
 
@@ -35,7 +35,7 @@ final class PauseHub {
     private static void add(PauseScreen screen, int width, int height) {
         int bottom = 0;
         for (AbstractWidget w : Screens.getWidgets(screen)) if (w instanceof Button && w.visible && w.getWidth() >= 90) bottom = Math.max(bottom, w.getY() + w.getHeight());
-        Button.Builder hub = Button.builder(NAME, b -> Minecraft.getInstance().gui.setScreen(new ModHubScreen(screen)));
+        Button.Builder hub = Button.builder(NAME, b -> Minecraft.getInstance().gui.setScreen(Edition.hub() ? new ModHubScreen(screen) : AquaClient.screen()));
         Button.Builder gallery = Button.builder(GALLERY, b -> Minecraft.getInstance().gui.setScreen(new GalleryScreen(screen, false)));
         // Below the game's own buttons, or in the corner where a small window leaves no room for it.
         if (bottom + 26 <= height) {

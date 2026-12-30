@@ -20,7 +20,7 @@ final class GlassPanel {
         Config.Data d = Config.data;
         cell(s, 0, 0, "Glass Minecraft", "Everything here at once", d.glassUi, () -> d.glassUi = !d.glassUi);
         cell(s, 1, 0, "Menu Lights", "Behind title and pause menu", d.menuOrbs, () -> d.menuOrbs = !d.menuOrbs);
-        cell(s, 2, 0, "Pause Menu Buttons", "Mod Hub and screenshots", d.pauseHubButton, () -> d.pauseHubButton = !d.pauseHubButton);
+        cell(s, 2, 0, "Pause Menu Buttons", Edition.hub() ? "Mod Hub and screenshots" : "Aqua Client and screenshots", d.pauseHubButton, () -> d.pauseHubButton = !d.pauseHubButton);
         float alpha = s.glass.alpha;
         if (!d.glassUi) s.glass.alpha = alpha * 0.5f;
         cell(s, 3, 0, "Chat", "Glass, light and Copy button", d.glassChat, () -> d.glassChat = !d.glassChat);
@@ -31,7 +31,7 @@ final class GlassPanel {
         cell(s, 0, 2, "Player List", "Tab in frosted panels", d.glassTabList, () -> d.glassTabList = !d.glassTabList);
         cell(s, 1, 2, "Menus & Buttons", "Pause, title and options", d.glassMenus, () -> d.glassMenus = !d.glassMenus);
         s.glass.alpha = alpha;
-        CheatSheet sheet = Modules.get().get(CheatSheet.class);
+        CheatSheet sheet = Visuals.own(CheatSheet.class);
         cell(s, 2, 2, "Clean Screenshots", "F2 leaves menu and HUD out", d.cleanScreenshots, () -> d.cleanScreenshots = !d.cleanScreenshots);
         cell(s, 3, 2, "Keybind Cheat Sheet", "Every key on one card", sheet.isActive(), sheet::toggle);
 
@@ -49,7 +49,7 @@ final class GlassPanel {
         s.box(X, 576, 1004, 1, 0, Theme.edge(), 0);
         s.button(X, 592, W, 38, "Screenshot Gallery", false, () -> GalleryScreen.show(false));
         s.button(X + COLUMN, 592, W, 38, "Title Screen Panoramas", false, () -> GalleryScreen.show(true));
-        key(s, 2, "Gallery Key", Modules.get().get(GalleryKey.class).keybind);
+        key(s, 2, "Gallery Key", Visuals.own(GalleryKey.class).keybind);
         key(s, 3, "Cheat Sheet Key", sheet.keybind);
     }
 

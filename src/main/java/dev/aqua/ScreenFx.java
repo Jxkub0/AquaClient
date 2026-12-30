@@ -54,8 +54,8 @@ final class ScreenFx {
             forget();
             return;
         }
-        ColorGrading grading = Modules.get().get(ColorGrading.class);
-        MotionBlur blur = Modules.get().get(MotionBlur.class);
+        ColorGrading grading = Visuals.own(ColorGrading.class);
+        MotionBlur blur = Visuals.own(MotionBlur.class);
         if (!grading.isActive()) grading = null;
         if (!blur.isActive()) blur = null;
         RenderTarget target = Minecraft.getInstance().gameRenderer.mainRenderTarget();

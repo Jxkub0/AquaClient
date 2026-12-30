@@ -144,7 +144,7 @@ public final class QuickSearch extends GlassScreen {
     }
 
     private Hit module(Module m, String title, int rank) {
-        String kind = ModHubScreen.lists(m.name) ? "Mod Hub" : Features.bundle(m).equals("Meteor Client") ? "Module" : Features.bundle(m);
+        String kind = Edition.hub() && ModHubScreen.lists(m.name) ? "Mod Hub" : Features.bundle(m).equals("Meteor Client") ? "Module" : Features.bundle(m);
         return new Hit(title, kind, m.description == null ? "" : m.description, rank, m, () -> to(HubScreen.of(m, back)));
     }
 
@@ -153,7 +153,7 @@ public final class QuickSearch extends GlassScreen {
             int page = i;
             place(out, typed, MenuText.page(i).show(), "Settings", PAGES[i], () -> to(HubScreen.page(page, back)));
         }
-        place(out, typed, MenuText.HUB_NAME.show(), "Menu", "Everything built in", () -> to(back instanceof ModHubScreen ? back : new ModHubScreen(back)));
+        if (Edition.hub()) place(out, typed, MenuText.HUB_NAME.show(), "Menu", "Everything built in", () -> to(back instanceof ModHubScreen ? back : new ModHubScreen(back)));
         place(out, typed, "Module Selector", "Menu", "The ClickGUI with every module", () -> to(new HubScreen().from(back)));
         place(out, typed, "HUD Editor", "Menu", "Move and size everything on the screen", () -> to(new HudEditorScreen(back, null)));
         place(out, typed, "Screenshot Gallery", "Menu", "Pictures and panoramas", () -> to(new GalleryScreen(back, false)));

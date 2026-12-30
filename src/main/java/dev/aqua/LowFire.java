@@ -19,7 +19,7 @@ public final class LowFire extends Visual {
     LowFire() { super(Visuals.Group.FIRST_PERSON, "low-fire", "Lowers and tints the fire on your screen while you burn."); }
 
     private static LowFire active() {
-        LowFire fire = Modules.get() == null ? null : Modules.get().get(LowFire.class);
+        LowFire fire = Visuals.own(LowFire.class);
         return fire != null && fire.isActive() && !hidden() ? fire : null;
     }
 

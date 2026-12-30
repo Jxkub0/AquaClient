@@ -83,6 +83,28 @@ tasks.register('obfuscateJar', ProGuardTask) {
     configuration file('aqua-proguard.pro')
 }
 
+// The same production jar with less in it, see Edition: the UI alone, and the UI with the Mod Hub.
+def smaller = [ui: ['UI', 'Aqua Client UI'], uiHub: ['HUB', 'Aqua Client UI + Mod Hub']].collect { key, edition ->
+    tasks.register("${key}Jar", Jar) {
+        dependsOn 'obfuscateJar'
+        archiveFileName = "${edition[1].replace('Aqua Client', 'AquaClient')} v${version}.jar"
+        def marker = layout.buildDirectory.file("tmp/edition/${key}/aqua-edition.txt").get().asFile
+        doFirst {
+            marker.parentFile.mkdirs()
+            marker.text = edition[0]
+        }
+        from(zipTree(layout.buildDirectory.file("libs/AquaClient v${version} (production).jar"))) {
+            exclude 'META-INF/MANIFEST.MF', 'META-INF/jars/**', '**/totem/**'
+            filesMatching('fabric.mod.json') { file ->
+                file.filter { line -> line.replaceAll(/"name":\s*"Aqua Client"/, "\"name\": \"${edition[1]}\"").replaceAll(/,"jars":\[[^\]]*\]/, '') }
+            }
+        }
+        from(marker.parentFile)
+        manifest ownerManifest
+    }
+}
+tasks.register('editions') { dependsOn smaller }
+
 // Releases go up by one step of 0.0.1 at a time, and all three places agree on the number.
 tasks.register('checkVersion') {
     def built = "${mod_version}".toString(), log = file('CHANGELOG.md'), meta = file('src/main/resources/fabric.mod.json')

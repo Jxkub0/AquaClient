@@ -56,6 +56,8 @@ public final class Visuals {
     /** Together these do the job of Meteor's ESP. */
     private static final List<String> ESP = List.of("player-esp", "mob-esp", "loot-esp", "heat-esp");
     private static final List<Visual> OWN = new ArrayList<>();
+    /** Every one of ours, also those that this edition leaves out: they stay off and are in no list. */
+    private static final Map<Class<?>, Visual> MADE = new java.util.IdentityHashMap<>();
     private static boolean restored;
     private static int ticks;
 
@@ -96,13 +98,20 @@ public final class Visuals {
         OWN.addAll(InventorySet.all());
         OWN.addAll(CameraSet.all());
         Merger.merge(OWN);
-        OWN.addAll(Nova.create());
+        for (Visual v : OWN) MADE.put(v.getClass(), v);
+        OWN.removeIf(v -> !Edition.has(v));
+        // The game asks these about every player it draws, so they have to be there even where they are left out.
+        List<Nova> yart = Nova.create();
+        if (Edition.full()) OWN.addAll(yart);
         for (Visual v : OWN) {
             // Meteor would drop its own module for ours, and whoever asks for that one crashes. Its Discord presence is meant to go.
             if (!(v instanceof DiscordPresence) && Modules.get().get(v.name) != null) System.err.println("[Aqua] two modules are called " + v.name);
             Modules.get().add(v);
         }
     }
+
+    /** One of ours, null before they are there. */
+    static <T extends Visual> T own(Class<T> type) { return type.cast(MADE.get(type)); }
 
     // ---- the tab ----
     /** The group this module is listed under, or null if it is not a visual. */
@@ -150,20 +159,25 @@ public final class Visuals {
     }
 
     /** Whether the Visuals tab shows Yart's menu. That is only a view: what is on stays on. */
-    static boolean yart() { return Config.data.visualSource == VisualSource.YART; }
+    static boolean yart() { return Edition.full() && Config.data.visualSource == VisualSource.YART; }
 
     /** Whether m is in the menu that the Visuals tab shows now. */
     private static boolean listed(Module m) { return m instanceof Nova == yart(); }
 
     /** What does the same as m in the other set; empty if nothing does. */
     static List<Module> counterparts(Module m) {
-        if (m.name.equals("esp")) return ESP.stream().map(Modules.get()::get).toList();
-        if (ESP.contains(m.name)) return List.of(Modules.get().get("esp"));
+        if (m.name.equals("esp")) return there(ESP);
+        if (ESP.contains(m.name)) return there(List.of("esp"));
         for (Map.Entry<String, String> pair : SAME.entrySet()) {
-            if (pair.getKey().equals(m.name)) return List.of(Modules.get().get(pair.getValue()));
-            if (pair.getValue().equals(m.name)) return List.of(Modules.get().get(pair.getKey()));
+            if (pair.getKey().equals(m.name)) return there(List.of(pair.getValue()));
+            if (pair.getValue().equals(m.name)) return there(List.of(pair.getKey()));
         }
         return List.of();
+    }
+
+    /** Not every edition has both sets. */
+    private static List<Module> there(List<String> names) {
+        return names.stream().map(name -> (Module) Modules.get().get(name)).filter(java.util.Objects::nonNull).toList();
     }
 
     /** Called whenever a module has been switched on: its counterpart goes off, as two that do the same are only in each other's way. */
@@ -171,7 +185,7 @@ public final class Visuals {
         // Meteor switches its own on before ours are there.
         if (OWN.isEmpty()) return;
         for (Module same : counterparts(m)) {
-            if (same == null || same == m || !same.isActive()) continue;
+            if (same == m || !same.isActive()) continue;
             Toasts.expectOff(same);
             same.disable();
             Conflicts.replaced(same, m);
@@ -189,8 +203,8 @@ public final class Visuals {
             restore();
             return;
         }
-        Modules.get().get(MusicHud.class).tick();
-        Modules.get().get(DiscordPresence.class).tick();
+        own(MusicHud.class).tick();
+        own(DiscordPresence.class).tick();
         // A few at a time, and only by their sum: writing one down to compare it took longer than drawing a frame.
         if (OWN.isEmpty()) return;
         if (sums == null) {
@@ -226,7 +240,8 @@ public final class Visuals {
     static void capture() { if (restored) Config.data.visuals = snapshot(); }
 
     private static JsonObject snapshot() {
-        JsonObject all = new JsonObject();
+        // What this edition does not have is kept for one that does.
+        JsonObject all = Edition.full() ? new JsonObject() : Config.data.visuals.deepCopy();
         for (Visual v : OWN) all.add(v.name, state(v));
         return all;
     }

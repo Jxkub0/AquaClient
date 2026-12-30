@@ -260,7 +260,7 @@ final class HudEditorScreen extends GlassScreen {
         tuner(l, y + 46, w, "Size", Math.round(item.scale() * 100) + "%", (item.scale() - 0.5f) / 1.5f, v -> item.scale(Math.round((0.5f + v * 1.5f) * 20) / 20f));
         if (item instanceof GameHud) {
             line("Drawn by Minecraft. Moving it switches on", l, y + 80, 12, Theme.faint(), w);
-            line("\"" + item.label() + "\" in the Mod Hub.", l, y + 98, 12, Theme.faint(), w);
+            line("\"" + item.label() + (Edition.hub() ? "\" in the Mod Hub." : "\" in Visuals."), l, y + 98, 12, Theme.faint(), w);
             button(r + 150, y + 6, 136, 24, "Reset", false, item::resetStyle);
             return;
         }
@@ -301,6 +301,7 @@ final class HudEditorScreen extends GlassScreen {
         String[] names = {"Meteor", "Yart", "Aqua"};
         char[] clients = {'M', 'Y', 'A'};
         for (int i = 0; i < 3; i++) {
+            if (i == 1 && !Edition.full() || i == 2 && !Edition.hub()) continue;
             int which = i;
             float cy = y + 38 + i * 16;
             line(names[i], x, cy, 12, HudOverlay.clientColor(clients[i]), 60);

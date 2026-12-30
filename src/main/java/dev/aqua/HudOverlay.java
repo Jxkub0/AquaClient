@@ -93,7 +93,7 @@ final class HudOverlay {
         }
 
         @Override public String label() { return label; }
-        @Override public HudVisual visual() { return type == null ? null : Modules.get().get(type); }
+        @Override public HudVisual visual() { return type == null ? null : Visuals.own(type); }
 
         @Override public boolean on() {
             return this == TOASTS ? Config.data.notifications : type == null ? config().enabled : visual().isActive();
@@ -252,6 +252,7 @@ final class HudOverlay {
     private static void collect() {
         pinned = new HashSet<>(Config.data.hud.pins.keySet());
         List<Item> all = new ArrayList<>(List.of(Widget.values()));
+        all.removeIf(item -> item.visual() != null && !Edition.has(item.visual()));
         Set<HudVisual> named = new HashSet<>();
         for (Widget w : Widget.values()) if (w.visual() != null) named.add(w.visual());
         for (Module m : Modules.get().getAll()) if (m instanceof HudVisual v && !named.contains(v)) all.add(new Own(v));
@@ -416,7 +417,11 @@ final class HudOverlay {
     private static List<Piece> modules(Glass p, int maxRows, boolean preview) {
         List<Piece> rows = new ArrayList<>();
         for (Module m : Modules.get().getActive()) if (!(m instanceof HudVisual)) rows.add(row(p, m.title, clientOf(m)));
-        if (rows.isEmpty() && preview) rows.addAll(List.of(row(p, "Meteor Module", 'M'), row(p, "Yart Visual", 'Y'), row(p, "Aqua Visual", 'A')));
+        if (rows.isEmpty() && preview) {
+            rows.add(row(p, "Meteor Module", 'M'));
+            if (Edition.full()) rows.add(row(p, "Yart Visual", 'Y'));
+            if (Edition.hub()) rows.add(row(p, "Aqua Visual", 'A'));
+        }
         rows.sort(Comparator.comparingDouble(Piece::width).reversed().thenComparing(Piece::text));
         if (rows.size() <= maxRows) return rows;
         int shown = Math.max(0, maxRows - 1);

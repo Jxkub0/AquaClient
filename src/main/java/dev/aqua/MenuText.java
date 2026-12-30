@@ -101,6 +101,7 @@ enum MenuText {
             for (int i = 0; i < PAGES; i++) if (page(i).name().equals(page) && !out.contains(i)) out.add(i);
         // One that is new in this version goes last.
         for (int i = 0; i < PAGES; i++) if (!out.contains(i)) out.add(i);
+        if (!Edition.full() && !AquaSec.available()) out.remove((Integer) (PAGE_AQUASEC.ordinal() - PAGE_LAYOUT.ordinal()));
         orderOf = wanted;
         return order = out.stream().mapToInt(i -> i).toArray();
     }

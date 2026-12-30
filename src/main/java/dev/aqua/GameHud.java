@@ -28,7 +28,7 @@ record GameHud(HudTweak tweak) implements HudOverlay.Item {
         List<GameHud> out = new ArrayList<>();
         for (Class<? extends HudTweak> type : List.of(ScoreboardTweaks.class, BossBarTweaks.class, ActionBarTweaks.class, TitleTweaks.class, HotbarTweaks.class,
             HeartTweaks.class, FoodTweaks.class, ArmorTweaks.class, AirTweaks.class, MountTweaks.class, XpTweaks.class, ItemNameTweaks.class, SubtitleTweaks.class))
-            out.add(new GameHud(Modules.get().get(type)));
+            out.add(new GameHud(Visuals.own(type)));
         return all = out;
     }
 

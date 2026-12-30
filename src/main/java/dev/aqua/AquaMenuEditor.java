@@ -22,7 +22,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 final class AquaMenuEditor extends GlassScreen {
     private static final int MENU = 0, TEXTS = 1, HUD = 2;
     private static final int[] TINTS = {-1, 0x5FE3F5, 0x78C8FF, 0xA08CFF, 0x913DE2, 0x6FE8B0, 0xFFD65A, 0xFFB648, 0xFF9EC4, 0xFF6B6B, 0xFFFFFF};
-    private static final String[] GROUPS = {"ClickGUI", "Mod Hub", "Gallery", "HUD Panels", MenuText.SETTINGS};
+    private static final String[] GROUPS = Edition.hub() ? new String[]{"ClickGUI", "Mod Hub", "Gallery", "HUD Panels", MenuText.SETTINGS}
+        : new String[]{"ClickGUI", "Gallery", "HUD Panels", MenuText.SETTINGS};
     /** What else can be picked beside the parts of the menu. */
     private static final int LAYOUT = AquaMenu.PARTS;
     private static final float WIDE = 396;
@@ -348,7 +349,7 @@ final class AquaMenuEditor extends GlassScreen {
             for (MenuText word : WORDS) if (word.group.equals(group)) row(word, x + 16, y + 240 + row++ * 46, w - 32);
         }
         line("Filled in for you: " + MenuText.TOKENS, x + 16, y + h - 62, 12, Theme.faint(), w - 32);
-        boolean gui = group.equals(GROUPS[0]), settings = group.equals(MenuText.SETTINGS), hud = group.equals(GROUPS[3]);
+        boolean gui = group.equals(GROUPS[0]), settings = group.equals(MenuText.SETTINGS), hud = group.equals("HUD Panels");
         float third = (w - 48) / 3;
         button(x + 16, y + h - 44, third, 30, "Reset " + group, false, () -> {
             leave();
@@ -468,7 +469,7 @@ final class AquaMenuEditor extends GlassScreen {
             click(bx, by, 30, 38, item::flip);
         }
         float foot = y + h - 26;
-        line("Moving one of Minecraft's own parts switches on its mod in the Mod Hub", x + 18, foot, 12, Theme.faint(), 440);
+        line("Moving one of Minecraft's own parts switches on its mod" + (Edition.hub() ? " in the Mod Hub" : " in Visuals"), x + 18, foot, 12, Theme.faint(), 440);
         if (pages < 2) return;
         button(x + w - 186, foot - 14, 50, 28, "‹", false, () -> page = (page + pages - 1) % pages);
         centered((page + 1) + " / " + pages, x + w - 101, foot, 13, Theme.text());

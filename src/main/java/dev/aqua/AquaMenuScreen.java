@@ -51,7 +51,7 @@ final class AquaMenuScreen extends GlassScreen {
 
     private void open(Config.Opens opens) {
         minecraft.gui.setScreen(switch (opens) {
-            case MOD_HUB -> new ModHubScreen(this);
+            case MOD_HUB -> Edition.hub() ? new ModHubScreen(this) : new HudEditorScreen(this, null);
             case MODULE_SELECTOR -> new HubScreen().from(this);
             case SETTINGS -> HubScreen.settings().from(this);
         });

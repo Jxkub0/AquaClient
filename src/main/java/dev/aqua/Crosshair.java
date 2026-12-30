@@ -45,7 +45,7 @@ final class Crosshair extends Visual {
 
     /** True if ours was drawn. */
     static boolean replaced(GuiGraphicsExtractor graphics) {
-        Crosshair own = Modules.get() == null ? null : Modules.get().get(Crosshair.class);
+        Crosshair own = Visuals.own(Crosshair.class);
         return own != null && own.isActive() && !hidden() && own.shown(graphics);
     }
 
